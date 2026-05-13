@@ -37,5 +37,4 @@ For language-specific test frameworks, patterns, and conventions, consult:
 - `~/.copilot/instructions/python.instructions.md` (for Python files)
 - `~/.copilot/instructions/bash.instructions.md` (for Bash files)
 
-
 These override general guidance when more specific tooling applies.

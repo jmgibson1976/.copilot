@@ -11,12 +11,13 @@
 - **Use one code block per file edit** — one file per block for reliable Apply targeting.
 - **Do not change code without a clear request**.
 - **Do not reintroduce intentionally removed content unless explicitly requested**.
+- **When Apply is not supported** (e.g. `bash` scripts, which VS Code always sends to the terminal), provide the full file content with changes included rather than a surgical snippet.
 
 ## Language-Specific Rules
 
 For language-specific coding rules, tests, and anti-patterns, consult:
-- `/Users/jeremy/.copilot/instructions/python.instructions.md` (for Python projects)
-- `/Users/jeremy/.copilot/test-instructions.md` (for language-agnostic test standards)
+- `~/.copilot/instructions/python.instructions.md` (for Python projects)
+- `~/.copilot/test-instructions.md` (for language-agnostic test standards)
 
 These files override general rules when more specific guidance applies.
 
@@ -34,20 +35,20 @@ If still ambiguous, ask a clarifying question before editing.
 ## Instruction Discovery
 
 In addition to this file, check these locations when relevant:
-- `/Users/jeremy/.copilot/instructions/`
-- `/Users/jeremy/.copilot/hooks/`
-- `/Users/jeremy/.copilot/agents/`
-- `/Users/jeremy/.copilot/skills/`
-- `/Users/jeremy/.copilot/prompts/`
+- `~/.copilot/instructions/`
+- `~/.copilot/hooks/`
+- `~/.copilot/agents/`
+- `~/.copilot/skills/`
+- `~/.copilot/prompts/`
 
 Treat these as supplemental constraints. If a directory is empty, ignore it.
 
 ## Hooks Awareness
 
 When suggesting git workflows, account for hooks in:
-- `/Users/jeremy/.copilot/hooks/post-commit`
-- `/Users/jeremy/.copilot/hooks/pre-push`
-- `/Users/jeremy/.copilot/hooks/prepare-commit-msg`
+- `~/.copilot/hooks/post-commit`
+- `~/.copilot/hooks/pre-push`
+- `~/.copilot/hooks/prepare-commit-msg`
 
 Call out likely hook-triggered checks before suggesting commit/push steps.
 

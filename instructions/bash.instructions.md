@@ -63,3 +63,13 @@ applyTo: "**/*.sh,**/hooks/*"
 - ❌ Don't hardcode absolute paths that differ across machines; use `$HOME` or dynamic resolution.
 - ❌ Don't swallow all stderr with `2>/dev/null` on critical commands where errors matter.
 - ❌ Don't write scripts that only work interactively; assume non-interactive execution.
+
+## Testing
+- Use `bats` (Bash Automated Testing System) as the default test framework.
+- Place test files in a `tests/` directory with a `.bats` extension mirroring the script being tested.
+- Name test cases descriptively: `@test "does X when Y"`.
+- Use `run` to capture output and exit codes; assert with `[ "$status" -eq 0 ]` and `[[ "$output" == *"expected"* ]]`.
+- Mock external commands by creating temporary stub functions or scripts on `$PATH` during test setup.
+- Use `setup` and `teardown` functions for per-test initialization and cleanup.
+- Always clean up temp files in `teardown` even if the test fails.
+- Set `HOOK_DEBUG=0` explicitly in test setup to suppress debug noise unless testing debug output.
