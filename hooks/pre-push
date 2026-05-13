@@ -5,7 +5,7 @@
 set -u
 
 HOOK_DEBUG="${HOOK_DEBUG:-0}"
-debug() { [[ "$HOOK_DEBUG" == "1" ]] && echo "ℹ️  $*" >&2; }
+debug() { [[ "$HOOK_DEBUG" == "1" ]] && printf "ℹ️  %s\n" "$*" >&2; }
 
 REMOTE_NAME="${1:-origin}"
 REMOTE_URL="${2:-}"
@@ -56,7 +56,7 @@ TITLE="[$TYPE] $DESCRIPTION"
 # Skip if PR already exists
 EXISTING=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number' 2>/dev/null || true)
 if [[ -n "$EXISTING" ]]; then
-  echo "ℹ️  PR #$EXISTING already exists for branch '$BRANCH'"
+  printf "ℹ️  PR #%s already exists for branch '%s'\n" "$EXISTING" "$BRANCH"
   exit 0
 fi
 
@@ -66,11 +66,20 @@ CHANGED_FILES=$(git diff --name-only "${REMOTE_NAME}/${DEFAULT_BASE}...${BRANCH}
 REPO=$(gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)
 REPO_URL=$(gh repo view --json url --jq '.url' 2>/dev/null || true)
 
-# Load PR template if available, otherwise use inline default
+debug "repo=$REPO base=$DEFAULT_BASE branch=$BRANCH title=$TITLE"
+
+# Build PR body — inject dynamic values into template or use inline default
 TEMPLATE_FILE="$(dirname "$0")/pr_template.md"
 if [[ -f "$TEMPLATE_FILE" ]]; then
   debug "using PR template from $TEMPLATE_FILE"
-  BODY=$(cat "$TEMPLATE_FILE")
+  # Inject type and changed files into template placeholders
+  BODY=$(sed \
+    -e "s|<!-- auto-filled by pre-push hook, or choose one -->|- \`$TYPE\` ← auto-detected|" \
+    -e "/^## Changes/{
+      n
+      s|.*|$CHANGED_FILES|
+    }" \
+    "$TEMPLATE_FILE")
 else
   debug "no PR template found — using inline body"
   BODY="## Type
@@ -92,11 +101,11 @@ $CHANGED_FILES
 - [ ] Docs/config updated if needed"
 fi
 
-debug "repo=$REPO base=$DEFAULT_BASE branch=$BRANCH title=$TITLE"
+debug "PR body preview: $(printf "%s" "$BODY" | head -c 300)"
 
 (
   sleep 5
-  echo "🔀 Creating PR: $TITLE"
+  printf "🔀 Creating PR: %s\n" "$TITLE"
   for i in 1 2 3 4 5; do
     RESULT=$(gh pr create \
       --title "$TITLE" \
@@ -109,27 +118,27 @@ debug "repo=$REPO base=$DEFAULT_BASE branch=$BRANCH title=$TITLE"
     STATUS=$?
     debug "gh pr create exit=$STATUS output: $RESULT"
 
-    if echo "$RESULT" | grep -qE 'https://github\.com/.+/pull/[0-9]+'; then
-      echo "✅ Draft PR created: $RESULT"
+    if printf "%s" "$RESULT" | grep -qE 'https://github\.com/.+/pull/[0-9]+'; then
+      printf "✅ Draft PR created: %s\n" "$RESULT"
       exit 0
     fi
 
-    if echo "$RESULT" | grep -q "No commits between"; then
-      echo "ℹ️  No commits ahead of '$DEFAULT_BASE' — skipping PR creation"
+    if printf "%s" "$RESULT" | grep -q "No commits between"; then
+      printf "ℹ️  No commits ahead of '%s' — skipping PR creation\n" "$DEFAULT_BASE"
       exit 0
     fi
 
-    echo "⏳ Waiting for GitHub branch visibility (attempt $i/5)..."
+    printf "⏳ Waiting for GitHub branch visibility (attempt %s/5)...\n" "$i"
     sleep 3
   done
 
-  echo "⚠️  Could not create PR automatically — create it manually:"
+  printf "⚠️  Could not create PR automatically — create it manually:\n"
   if [[ -n "$REPO_URL" ]]; then
-    echo "   $REPO_URL/compare/$DEFAULT_BASE...$BRANCH?expand=1"
+    printf "   %s/compare/%s...%s?expand=1\n" "$REPO_URL" "$DEFAULT_BASE" "$BRANCH"
   elif [[ -n "$REMOTE_URL" ]]; then
-    echo "   $REMOTE_URL"
+    printf "   %s\n" "$REMOTE_URL"
   else
-    echo "   gh pr create --base \"$DEFAULT_BASE\" --head \"$BRANCH\""
+    printf "   gh pr create --base \"%s\" --head \"%s\"\n" "$DEFAULT_BASE" "$BRANCH"
   fi
 ) &
 
