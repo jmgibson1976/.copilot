@@ -133,7 +133,11 @@ This is useful for diagnosing why a hook skipped or failed without modifying the
 
 ## PR Template (`pr_template.md`)
 
-The `pre-push` hook loads `pr_template.md` from this directory and uses it as the PR body when creating draft PRs.
+The `pre-push` hook loads `pr_template.md` from this directory and uses it as the PR body when creating draft PRs. The following values are injected automatically at PR creation time:
+
+- **Type** — the matching type checkbox is pre-checked based on the branch prefix
+- **Summary** — pre-filled from the branch name slug
+- **Changes** — populated with the list of files changed against the base branch
 
 To customize what appears in every PR:
 - Edit `pr_template.md` directly

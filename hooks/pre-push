@@ -68,25 +68,87 @@ REPO_URL=$(gh repo view --json url --jq '.url' 2>/dev/null || true)
 
 debug "repo=$REPO base=$DEFAULT_BASE branch=$BRANCH title=$TITLE"
 
-# Build PR body — inject dynamic values into template or use inline default
+# Build PR body using python3 for reliable template rendering
 TEMPLATE_FILE="$(dirname "$0")/pr_template.md"
-if [[ -f "$TEMPLATE_FILE" ]]; then
-  debug "using PR template from $TEMPLATE_FILE"
-  # Inject type and changed files into template placeholders
-  BODY=$(sed \
-    -e "s|<!-- auto-filled by pre-push hook, or choose one -->|- \`$TYPE\` ← auto-detected|" \
-    -e "/^## Changes/{
-      n
-      s|.*|$CHANGED_FILES|
-    }" \
-    "$TEMPLATE_FILE")
-else
-  debug "no PR template found — using inline body"
+
+BODY=$(python3 - "$TEMPLATE_FILE" "$TYPE" "$CHANGED_FILES" "$DESCRIPTION" <<'PYEOF'
+import sys
+
+template_path = sys.argv[1]
+pr_type       = sys.argv[2]
+changed_files = sys.argv[3]
+summary       = sys.argv[4]
+
+valid_types = ["feat", "fix", "hotfix", "refactor", "test", "docs", "chore"]
+
+try:
+    with open(template_path) as f:
+        lines = f.readlines()
+except FileNotFoundError:
+    # Inline fallback if template is missing
+    print(f"## Type\n`{pr_type}`\n\n## Summary\n{summary}\n\n## Changes\n{changed_files}")
+    sys.exit(0)
+
+output = []
+in_changes = False
+in_summary = False
+
+for line in lines:
+    # Pre-check the matching type checkbox
+    checked = False
+    for t in valid_types:
+        marker = f"- [ ] `{t}`"
+        if marker in line:
+            if t == pr_type:
+                line = line.replace("- [ ]", "- [x]", 1)
+            checked = True
+            break
+
+    # Inject summary after the summary comment line
+    if in_summary:
+        if line.strip().startswith("<!--") or line.strip() == "":
+            output.append(line)
+            if line.strip() == "":
+                in_summary = False
+                output.append(f"{summary}\n")
+            continue
+        else:
+            in_summary = False
+
+    if "## Summary" in line:
+        in_summary = True
+        output.append(line)
+        continue
+
+    # Inject changed files after the changes comment line
+    if in_changes:
+        if line.strip().startswith("<!--"):
+            output.append(line)
+            continue
+        if line.strip().startswith("-"):
+            in_changes = False
+            output.append(changed_files + "\n")
+            continue
+        in_changes = False
+
+    if "## Changes" in line:
+        in_changes = True
+        output.append(line)
+        continue
+
+    output.append(line)
+
+print("".join(output), end="")
+PYEOF
+)
+
+if [[ -z "$BODY" ]]; then
+  debug "template rendering failed — using inline fallback"
   BODY="## Type
 \`$TYPE\`
 
 ## Summary
-<!-- Describe what this PR does -->
+$DESCRIPTION
 
 ## Changes
 $CHANGED_FILES
