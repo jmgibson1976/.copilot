@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
 # Auto-pushes to remote after every commit.
+# Set HOOK_DEBUG=1 to enable verbose output.
 
 set -u
 
+HOOK_DEBUG="${HOOK_DEBUG:-0}"
+debug() { [[ "$HOOK_DEBUG" == "1" ]] && echo "ℹ️  hook: $*" >&2; }
+
 BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
-[[ -z "$BRANCH" ]] && exit 0
+[[ -z "$BRANCH" ]] && { debug "no branch found, skipping"; exit 0; }
+
+debug "branch=$BRANCH"
 
 # Use configured branch remote, else fallback to origin, else first available remote.
 REMOTE=$(git config --get "branch.$BRANCH.remote" 2>/dev/null || true)
 if [[ -z "$REMOTE" ]]; then
   if git remote get-url origin >/dev/null 2>&1; then
     REMOTE="origin"
+    debug "no tracking remote, falling back to origin"
   else
     REMOTE=$(git remote | head -n 1)
+    debug "no origin, using first remote: $REMOTE"
   fi
 fi
 
@@ -22,6 +30,7 @@ if [[ -z "$REMOTE" ]]; then
 fi
 
 UPSTREAM=$(git rev-parse --abbrev-ref --symbolic-full-name "@{u}" 2>/dev/null || true)
+debug "upstream=$UPSTREAM remote=$REMOTE"
 
 if [[ -z "$UPSTREAM" ]]; then
   echo "⬆️  Pushing '$BRANCH' and setting upstream to '$REMOTE/$BRANCH'..."

@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Generates a commit message from staged diff using GitHub Models API.
+# Set HOOK_DEBUG=1 to enable verbose output.
 
 set -u
+
+HOOK_DEBUG="${HOOK_DEBUG:-0}"
+debug() { [[ "$HOOK_DEBUG" == "1" ]] && echo "ℹ️  hook: $*" >&2; }
 
 COMMIT_MSG_FILE="${1:-}"
 COMMIT_SOURCE="${2:-}"
@@ -10,13 +14,16 @@ COMMIT_SOURCE="${2:-}"
 
 # Skip non-standard commit flows or explicit message commits.
 case "$COMMIT_SOURCE" in
-  merge|squash|commit|message) echo "ℹ️  hook: skipping source=$COMMIT_SOURCE" >&2; exit 0 ;;
+  merge|squash|commit|message)
+    debug "skipping source=$COMMIT_SOURCE"
+    exit 0
+    ;;
 esac
 
 # Do not overwrite an existing real message (ignore comment and blank lines).
 EXISTING_MSG=$(grep -v '^\s*#' "$COMMIT_MSG_FILE" | grep -v '^\s*$' || true)
 if [[ -n "$EXISTING_MSG" ]]; then
-  echo "ℹ️  hook: commit msg file already has content, skipping" >&2
+  debug "commit msg file already has content, skipping"
   exit 0
 fi
 
@@ -25,6 +32,7 @@ command -v curl >/dev/null 2>&1 || { echo "⚠️  hook: curl not found" >&2; ex
 command -v python3 >/dev/null 2>&1 || { echo "⚠️  hook: python3 not found" >&2; exit 0; }
 
 BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+debug "branch=$BRANCH"
 
 if [[ "$BRANCH" =~ ^([a-z]+)/ ]]; then
   TYPE="${BASH_REMATCH[1]}"
@@ -38,6 +46,8 @@ if [[ -z "$DIFF" ]]; then
   echo "⚠️  hook: no staged diff found, skipping" >&2
   exit 0
 fi
+
+debug "diff length=${#DIFF} chars"
 
 GH_TOKEN=$(gh auth token 2>/dev/null || true)
 if [[ -z "$GH_TOKEN" ]]; then
@@ -78,6 +88,8 @@ if [[ -z "$RESPONSE" ]]; then
   echo "⚠️  hook: empty response from API" >&2
   exit 0
 fi
+
+debug "raw API response: $RESPONSE"
 
 MESSAGE=$(printf "%s" "$RESPONSE" | python3 -c '
 import sys, json
