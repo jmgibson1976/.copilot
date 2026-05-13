@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Auto-creates a GitHub draft PR on push if one doesn't exist yet.
+# Set HOOK_DEBUG=1 to enable verbose output.
 
 set -u
+
+HOOK_DEBUG="${HOOK_DEBUG:-0}"
+debug() { [[ "$HOOK_DEBUG" == "1" ]] && echo "ℹ️  $*" >&2; }
 
 REMOTE_NAME="${1:-origin}"
 REMOTE_URL="${2:-}"
@@ -14,16 +18,17 @@ BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
 
 # Never auto-PR from protected/default branch names
 if [[ "$BRANCH" == "main" || "$BRANCH" == "master" ]]; then
+  debug "on protected branch '$BRANCH' — skipping"
   exit 0
 fi
 
 if ! command -v gh >/dev/null 2>&1; then
-  echo "ℹ️  gh CLI not found — skipping auto PR creation"
+  debug "gh CLI not found — skipping"
   exit 0
 fi
 
 if ! gh auth status >/dev/null 2>&1; then
-  echo "ℹ️  gh not authenticated — skipping auto PR creation"
+  debug "gh not authenticated — skipping"
   exit 0
 fi
 
@@ -32,6 +37,7 @@ DEFAULT_BASE=$(git symbolic-ref --quiet --short "refs/remotes/${REMOTE_NAME}/HEA
 [[ -z "$DEFAULT_BASE" ]] && DEFAULT_BASE="main"
 
 if [[ "$BRANCH" == "$DEFAULT_BASE" ]]; then
+  debug "branch is default base — skipping"
   exit 0
 fi
 
@@ -57,9 +63,17 @@ fi
 CHANGED_FILES=$(git diff --name-only "${REMOTE_NAME}/${DEFAULT_BASE}...${BRANCH}" 2>/dev/null | sed 's/^/- /')
 [[ -z "$CHANGED_FILES" ]] && CHANGED_FILES="- (no diff against ${DEFAULT_BASE})"
 
+REPO=$(gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)
 REPO_URL=$(gh repo view --json url --jq '.url' 2>/dev/null || true)
 
-BODY="## Type
+# Load PR template if available, otherwise use inline default
+TEMPLATE_FILE="$(dirname "$0")/pr_template.md"
+if [[ -f "$TEMPLATE_FILE" ]]; then
+  debug "using PR template from $TEMPLATE_FILE"
+  BODY=$(cat "$TEMPLATE_FILE")
+else
+  debug "no PR template found — using inline body"
+  BODY="## Type
 \`$TYPE\`
 
 ## Summary
@@ -76,6 +90,9 @@ $CHANGED_FILES
 ## Checklist
 - [ ] Lint/type checks pass
 - [ ] Docs/config updated if needed"
+fi
+
+debug "repo=$REPO base=$DEFAULT_BASE branch=$BRANCH title=$TITLE"
 
 (
   sleep 5
@@ -86,10 +103,19 @@ $CHANGED_FILES
       --body "$BODY" \
       --head "$BRANCH" \
       --base "$DEFAULT_BASE" \
+      --repo "$REPO" \
       --draft 2>&1)
+
+    STATUS=$?
+    debug "gh pr create exit=$STATUS output: $RESULT"
 
     if echo "$RESULT" | grep -qE 'https://github\.com/.+/pull/[0-9]+'; then
       echo "✅ Draft PR created: $RESULT"
+      exit 0
+    fi
+
+    if echo "$RESULT" | grep -q "No commits between"; then
+      echo "ℹ️  No commits ahead of '$DEFAULT_BASE' — skipping PR creation"
       exit 0
     fi
 
