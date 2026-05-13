@@ -1,6 +1,9 @@
-# Global Git Hooks (`~/.copilot/hooks`)
+# Git Hooks (`~/.copilot/hooks`)
 
-This directory contains global Git hooks shared across all repositories.
+Global Git hooks that fire automatically across all repositories.
+For project setup and install instructions see the [project README](../README.md).
+
+---
 
 ## Hooks Included
 
@@ -10,85 +13,9 @@ This directory contains global Git hooks shared across all repositories.
 
 ---
 
-## Requirements
-
-- `git`
-- `gh` (GitHub CLI)
-- `curl`
-- `python3`
-- A GitHub account authenticated via `gh`
-
----
-
-## macOS Install (Homebrew)
-
-Install Homebrew if not already installed:
-
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-```
-
-Install dependencies:
-
-```bash
-brew install git
-```
-
-```bash
-brew install gh
-```
-
-```bash
-brew install python
-```
-
----
-
-## Authenticate GitHub CLI
-
-```bash
-gh auth login
-```
-
----
-
-## Enable Hooks Globally
-
-```bash
-git config --global core.hooksPath "$HOME/.copilot/hooks"
-```
-
----
-
-## Make Hooks Executable
-
-```bash
-chmod +x "$HOME/.copilot/hooks/prepare-commit-msg"
-```
-
-```bash
-chmod +x "$HOME/.copilot/hooks/post-commit"
-```
-
-```bash
-chmod +x "$HOME/.copilot/hooks/pre-push"
-```
-
----
-
-## Verify Configuration
-
-```bash
-git config --global --get core.hooksPath
-```
-
-Expected output: `/Users/jeremy/.copilot/hooks`
-
----
-
 ## Usage
 
-### Commit message generation
+### Commit Message Generation
 
 Do **not** use `git commit -m "..."` — the `-m` flag bypasses the hook.
 
@@ -98,17 +25,29 @@ Instead use:
 git commit
 ```
 
-The hook will call the GitHub Models API, pre-fill your commit message, and open your editor so you can review and adjust before confirming.
+The hook reads your staged diff, calls the GitHub Models API (`gpt-4o-mini`), pre-fills your commit message following [Conventional Commits](https://www.conventionalcommits.org/), and opens your editor to review before confirming.
 
-### Auto-push
+Branch prefixes are used as type hints:
 
-`post-commit` fires automatically after every `git commit`. No action needed.
-On first push to a new branch it sets the upstream automatically.
+| Branch prefix | Commit type |
+|---------------|-------------|
+| `feat/` | `feat` |
+| `fix/` | `fix` |
+| `hotfix/` | `hotfix` |
+| `refactor/` | `refactor` |
+| `test/` | `test` |
+| `docs/` | `docs` |
+| `chore/` | `chore` |
 
-### Auto PR creation
+### Auto Push
 
-`pre-push` fires automatically on every `git push`.
-It skips PR creation if:
+`post-commit` fires after every `git commit`. On first push to a new branch, upstream tracking is set automatically. No action needed.
+
+### Auto PR Creation
+
+`pre-push` fires on every `git push` to a non-default branch and attempts to create a draft PR using `pr_template.md`.
+
+PR creation is skipped if:
 - You are on `main` or `master`
 - A PR already exists for the branch
 - There are no commits ahead of the base branch
@@ -117,7 +56,7 @@ It skips PR creation if:
 
 ## Debug Mode
 
-All hooks support a `HOOK_DEBUG` flag. Set it to `1` to see verbose output:
+All hooks support a `HOOK_DEBUG` flag for verbose output:
 
 ```bash
 HOOK_DEBUG=1 git commit
@@ -127,22 +66,19 @@ HOOK_DEBUG=1 git commit
 HOOK_DEBUG=1 git push
 ```
 
-This is useful for diagnosing why a hook skipped or failed without modifying the hook files.
+Useful for diagnosing why a hook skipped or failed without modifying hook files.
 
 ---
 
 ## PR Template (`pr_template.md`)
 
-The `pre-push` hook loads `pr_template.md` from this directory and uses it as the PR body when creating draft PRs. The following values are injected automatically at PR creation time:
+The `pre-push` hook loads `pr_template.md` and injects the following values automatically:
 
-- **Type** — the matching type checkbox is pre-checked based on the branch prefix
-- **Summary** — pre-filled from the branch name slug
-- **Changes** — populated with the list of files changed against the base branch
+- **Type** — matching checkbox pre-checked based on branch prefix
+- **Summary** — derived from the branch name slug
+- **Changes** — list of files changed against the base branch
 
-To customize what appears in every PR:
-- Edit `pr_template.md` directly
-- Add, remove, or reorder sections as needed
-- The hook will pick up changes automatically on next push
+To customize PR structure, edit `pr_template.md` directly. Changes are picked up automatically on next push.
 
 To update an existing PR body after editing the template:
 
@@ -150,10 +86,21 @@ To update an existing PR body after editing the template:
 gh pr edit --body "$(cat ~/.copilot/hooks/pr_template.md)"
 ```
 
-Or open the PR in your browser:
+To open an existing PR in your browser:
 
 ```bash
 gh pr view --web
+```
+
+---
+
+## Bypass Hooks
+
+To skip hooks for a single operation:
+
+```bash
+git commit --no-verify
+git push --no-verify
 ```
 
 ---
@@ -164,5 +111,3 @@ gh pr view --web
 - If `gh` is missing or not authenticated, PR and AI steps are skipped safely.
 - `post-commit` skips if no remote is configured.
 - `pre-push` does not create PRs from `main` or `master`.
-- To disable hooks temporarily for a single commit: `git commit --no-verify`
-- To disable hooks temporarily for a single push: `git push --no-verify`

@@ -1,3 +1,7 @@
+---
+applyTo: "**"
+---
+
 # Testing Instructions (Language-Agnostic)
 
 ## When to Add/Update Tests
@@ -30,6 +34,8 @@
 ## Language-Specific Test Rules
 
 For language-specific test frameworks, patterns, and conventions, consult:
-- `/Users/jeremy/.copilot/instructions/python.instructions.md` (for Python projects)
+- `~/.copilot/instructions/python.instructions.md` (for Python files)
+- `~/.copilot/instructions/bash.instructions.md` (for Bash files)
+
 
 These override general guidance when more specific tooling applies.
