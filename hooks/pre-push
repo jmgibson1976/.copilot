@@ -66,9 +66,14 @@ CHANGED_FILES=$(git diff --name-only "${REMOTE_NAME}/${DEFAULT_BASE}...${BRANCH}
 REPO=$(gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)
 REPO_URL=$(gh repo view --json url --jq '.url' 2>/dev/null || true)
 
-debug "repo=$REPO base=$DEFAULT_BASE branch=$BRANCH title=$TITLE"
-
-BODY="## Type
+# Load PR template if available, otherwise use inline default
+TEMPLATE_FILE="$(dirname "$0")/pr_template.md"
+if [[ -f "$TEMPLATE_FILE" ]]; then
+  debug "using PR template from $TEMPLATE_FILE"
+  BODY=$(cat "$TEMPLATE_FILE")
+else
+  debug "no PR template found — using inline body"
+  BODY="## Type
 \`$TYPE\`
 
 ## Summary
@@ -85,6 +90,9 @@ $CHANGED_FILES
 ## Checklist
 - [ ] Lint/type checks pass
 - [ ] Docs/config updated if needed"
+fi
+
+debug "repo=$REPO base=$DEFAULT_BASE branch=$BRANCH title=$TITLE"
 
 (
   sleep 5
