@@ -1,45 +1,63 @@
 #!/usr/bin/env bash
-# Auto-creates a GitHub PR on push if one doesn't exist yet.
-# Install: cp .github/hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+# Auto-creates a GitHub draft PR on push if one doesn't exist yet.
 
-BRANCH=$(git symbolic-ref --short HEAD)
+set -u
 
-# Never auto-PR from main
+REMOTE_NAME="${1:-origin}"
+REMOTE_URL="${2:-}"
+
+# Consume stdin from git (required to avoid hook hangs)
+while read -r _; do :; done
+
+BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+[[ -z "$BRANCH" ]] && exit 0
+
+# Never auto-PR from protected/default branch names
 if [[ "$BRANCH" == "main" || "$BRANCH" == "master" ]]; then
   exit 0
 fi
 
-# Check gh is available
-if ! command -v gh &>/dev/null; then
+if ! command -v gh >/dev/null 2>&1; then
   echo "ℹ️  gh CLI not found — skipping auto PR creation"
   exit 0
 fi
 
-# Derive type from branch name prefix
-# Supports: feat/, fix/, hotfix/, refactor/, test/, docs/, chore/
-if [[ "$BRANCH" =~ ^([a-z]+)/ ]]; then
-  TYPE="${BASH_REMATCH[1]}"
-else
-  TYPE="feat"
+if ! gh auth status >/dev/null 2>&1; then
+  echo "ℹ️  gh not authenticated — skipping auto PR creation"
+  exit 0
 fi
 
-# Derive short description from branch name (after prefix, replace - with spaces)
-SLUG="${BRANCH#*/}"
-DESCRIPTION=$(echo "$SLUG" | tr '-' ' ')
+# Resolve default base branch from remote HEAD; fallback to main
+DEFAULT_BASE=$(git symbolic-ref --quiet --short "refs/remotes/${REMOTE_NAME}/HEAD" 2>/dev/null | sed "s#^${REMOTE_NAME}/##")
+[[ -z "$DEFAULT_BASE" ]] && DEFAULT_BASE="main"
 
+if [[ "$BRANCH" == "$DEFAULT_BASE" ]]; then
+  exit 0
+fi
+
+# Derive type from branch prefix
+if [[ "$BRANCH" =~ ^(feat|fix|hotfix|refactor|test|docs|chore)/ ]]; then
+  TYPE="${BASH_REMATCH[1]}"
+else
+  TYPE="chore"
+fi
+
+SLUG="${BRANCH#*/}"
+[[ "$SLUG" == "$BRANCH" ]] && SLUG="$BRANCH"
+DESCRIPTION=$(printf "%s" "$SLUG" | tr '_-' '  ' | xargs)
 TITLE="[$TYPE] $DESCRIPTION"
 
-# Consume stdin — required or git hangs waiting for hook to finish
-cat > /dev/null
-
-# Check if PR already exists for this branch
-EXISTING=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number' 2>/dev/null)
+# Skip if PR already exists
+EXISTING=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number' 2>/dev/null || true)
 if [[ -n "$EXISTING" ]]; then
   echo "ℹ️  PR #$EXISTING already exists for branch '$BRANCH'"
   exit 0
 fi
 
-CHANGED_FILES=$(git diff --name-only origin/main..."$BRANCH" 2>/dev/null | sed 's/^/- /' || echo "- (no diff against main)")
+CHANGED_FILES=$(git diff --name-only "${REMOTE_NAME}/${DEFAULT_BASE}...${BRANCH}" 2>/dev/null | sed 's/^/- /')
+[[ -z "$CHANGED_FILES" ]] && CHANGED_FILES="- (no diff against ${DEFAULT_BASE})"
+
+REPO_URL=$(gh repo view --json url --jq '.url' 2>/dev/null || true)
 
 BODY="## Type
 \`$TYPE\`
@@ -51,41 +69,42 @@ BODY="## Type
 $CHANGED_FILES
 
 ## Tests
-- [ ] Existing tests pass (\`pytest tests/unit/\`)
-- [ ] New tests added for new behaviour
+- [ ] Relevant tests pass
+- [ ] New tests added for behavior changes
 - [ ] No tests needed (docs/chore)
 
 ## Checklist
-- [ ] \`ruff check ddig/\` passes
-- [ ] No new Pylance errors
-- [ ] \`.env.example\` updated if new env vars added
-- [ ] \`docs/\` updated if behaviour changed
-- [ ] \`copilot-instructions.md\` updated if architecture changed"
+- [ ] Lint/type checks pass
+- [ ] Docs/config updated if needed"
 
-# Launch PR creation in background AFTER push completes
-# The subshell waits for the parent (push) to finish before running
 (
-  sleep 5  # give GitHub time to register the branch after push completes
+  sleep 5
   echo "🔀 Creating PR: $TITLE"
-  for i in {1..5}; do
+  for i in 1 2 3 4 5; do
     RESULT=$(gh pr create \
       --title "$TITLE" \
       --body "$BODY" \
       --head "$BRANCH" \
-      --base main \
+      --base "$DEFAULT_BASE" \
       --draft 2>&1)
 
-    if echo "$RESULT" | grep -q "https://github.com"; then
+    if echo "$RESULT" | grep -qE 'https://github\.com/.+/pull/[0-9]+'; then
       echo "✅ Draft PR created: $RESULT"
       exit 0
     fi
 
-    echo "⏳ Waiting for GitHub to register branch (attempt $i/5)..."
+    echo "⏳ Waiting for GitHub branch visibility (attempt $i/5)..."
     sleep 3
   done
 
   echo "⚠️  Could not create PR automatically — create it manually:"
-  echo "   https://github.com/jmgibson1976/ddig/pull/new/$BRANCH"
+  if [[ -n "$REPO_URL" ]]; then
+    echo "   $REPO_URL/compare/$DEFAULT_BASE...$BRANCH?expand=1"
+  elif [[ -n "$REMOTE_URL" ]]; then
+    echo "   $REMOTE_URL"
+  else
+    echo "   gh pr create --base \"$DEFAULT_BASE\" --head \"$BRANCH\""
+  fi
 ) &
 
 exit 0

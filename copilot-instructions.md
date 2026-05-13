@@ -58,5 +58,3 @@ If a request is underspecified, ask concise clarifying questions before making c
 ## Historical Removals
 
 Do not reintroduce content shown as intentionally removed in current conversation/diff unless explicitly requested.
-
-

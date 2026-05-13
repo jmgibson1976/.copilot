@@ -1,20 +1,34 @@
 #!/usr/bin/env bash
 # Auto-pushes to remote after every commit.
-# Install: cp .github/hooks/post-commit .git/hooks/post-commit && chmod +x .git/hooks/post-commit
 
-BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null)
+set -u
 
-# Get the remote tracking branch
-REMOTE=$(git config --get "branch.$BRANCH.remote" 2>/dev/null)
+BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+[[ -z "$BRANCH" ]] && exit 0
+
+# Use configured branch remote, else fallback to origin, else first available remote.
+REMOTE=$(git config --get "branch.$BRANCH.remote" 2>/dev/null || true)
+if [[ -z "$REMOTE" ]]; then
+  if git remote get-url origin >/dev/null 2>&1; then
+    REMOTE="origin"
+  else
+    REMOTE=$(git remote | head -n 1)
+  fi
+fi
 
 if [[ -z "$REMOTE" ]]; then
-  # No tracking branch yet — push and set upstream
-  echo "⬆️  Pushing '$BRANCH' and setting upstream..."
-  git push --set-upstream origin "$BRANCH"
+  echo "ℹ️  No remote configured — skipping auto-push"
+  exit 0
+fi
+
+UPSTREAM=$(git rev-parse --abbrev-ref --symbolic-full-name "@{u}" 2>/dev/null || true)
+
+if [[ -z "$UPSTREAM" ]]; then
+  echo "⬆️  Pushing '$BRANCH' and setting upstream to '$REMOTE/$BRANCH'..."
+  git push --set-upstream "$REMOTE" "$BRANCH"
 else
-  # Tracking branch exists — just push
-  echo "⬆️  Pushing '$BRANCH' to $REMOTE..."
-  git push
+  echo "⬆️  Pushing '$BRANCH' to '$REMOTE/$BRANCH'..."
+  git push "$REMOTE" "$BRANCH"
 fi
 
 if [[ $? -eq 0 ]]; then

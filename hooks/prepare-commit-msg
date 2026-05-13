@@ -1,38 +1,50 @@
 #!/usr/bin/env bash
 # Generates a commit message from staged diff using GitHub Models API.
-# Install: cp .github/hooks/prepare-commit-msg .git/hooks/prepare-commit-msg && chmod +x .git/hooks/prepare-commit-msg
 
-COMMIT_MSG_FILE=$1
-COMMIT_SOURCE=$2
+set -u
 
-# Only auto-fill for blank commits (not amend, merge, squash, etc.)
-if [[ "$COMMIT_SOURCE" == "merge" || "$COMMIT_SOURCE" == "squash" || "$COMMIT_SOURCE" == "commit" ]]; then
+COMMIT_MSG_FILE="${1:-}"
+COMMIT_SOURCE="${2:-}"
+
+[[ -z "$COMMIT_MSG_FILE" ]] && { echo "⚠️  hook: no commit msg file" >&2; exit 0; }
+
+# Skip non-standard commit flows or explicit message commits.
+case "$COMMIT_SOURCE" in
+  merge|squash|commit|message) echo "ℹ️  hook: skipping source=$COMMIT_SOURCE" >&2; exit 0 ;;
+esac
+
+# Do not overwrite an existing message.
+if [[ -s "$COMMIT_MSG_FILE" ]]; then
+  echo "ℹ️  hook: commit msg file already has content, skipping" >&2
   exit 0
 fi
 
-BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null)
+command -v gh >/dev/null 2>&1 || { echo "⚠️  hook: gh not found" >&2; exit 0; }
+command -v curl >/dev/null 2>&1 || { echo "⚠️  hook: curl not found" >&2; exit 0; }
+command -v python3 >/dev/null 2>&1 || { echo "⚠️  hook: python3 not found" >&2; exit 0; }
 
-# Derive type from branch prefix if available, otherwise let the LLM infer it
+BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+
 if [[ "$BRANCH" =~ ^([a-z]+)/ ]]; then
   TYPE="${BASH_REMATCH[1]}"
   BRANCH_HINT="Branch: $BRANCH (type hint: $TYPE)"
 else
-  TYPE=""
-  BRANCH_HINT="Branch: $BRANCH (no type prefix — infer type from the diff)"
+  BRANCH_HINT="Branch: ${BRANCH:-detached} (no type prefix — infer type from the diff)"
 fi
 
-# Get staged diff (truncate to 8000 chars to stay within token limits)
-DIFF=$(git diff --cached 2>/dev/null | head -c 8000)
-
+DIFF=$(git diff --cached --no-ext-diff 2>/dev/null | head -c 12000)
 if [[ -z "$DIFF" ]]; then
+  echo "⚠️  hook: no staged diff found, skipping" >&2
   exit 0
 fi
 
-# Get GitHub token
-GH_TOKEN=$(gh auth token 2>/dev/null)
+GH_TOKEN=$(gh auth token 2>/dev/null || true)
 if [[ -z "$GH_TOKEN" ]]; then
+  echo "⚠️  hook: no gh token, skipping" >&2
   exit 0
 fi
+
+echo "ℹ️  hook: calling GitHub Models API..." >&2
 
 PROMPT="You are an expert at writing git commit messages following the Conventional Commits specification.
 
@@ -45,39 +57,47 @@ Rules:
 - Blank line after first line
 - Body: bullet points describing WHAT changed and WHY, one per file/module changed
 - Use present tense imperative: 'add', 'fix', 'update', 'remove' — not 'added', 'fixed'
-- Be specific — mention file names, function names, or behaviour changes
+- Be specific — mention file names, function names, or behavior changes
 - Do NOT wrap in markdown code blocks
 - Do NOT include any preamble or commentary — output ONLY the raw commit message
 
 Staged diff:
 $DIFF"
 
-# Escape prompt for JSON
-ESCAPED_PROMPT=$(echo "$PROMPT" | python3 -c "import sys,json; print(json.dumps(sys.stdin.read()))")
+ESCAPED_PROMPT=$(printf "%s" "$PROMPT" | python3 -c 'import sys,json; print(json.dumps(sys.stdin.read()))')
 
-RESPONSE=$(curl -s \
+RESPONSE=$(curl -fsS --max-time 20 \
   -H "Authorization: Bearer $GH_TOKEN" \
   -H "Content-Type: application/json" \
   https://models.inference.ai.azure.com/chat/completions \
-  -d "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":$ESCAPED_PROMPT}],\"temperature\":0.2}")
+  -d "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":$ESCAPED_PROMPT}],\"temperature\":0.2}" \
+  2>&1 || true)
 
-MESSAGE=$(echo "$RESPONSE" | python3 -c "
-import sys, json
-try:
-    data = json.load(sys.stdin)
-    print(data['choices'][0]['message']['content'].strip())
-except Exception:
-    sys.exit(1)
-")
-
-if [[ -z "$MESSAGE" ]]; then
+if [[ -z "$RESPONSE" ]]; then
+  echo "⚠️  hook: empty response from API" >&2
   exit 0
 fi
 
-# Write generated message + branch context as comment
+MESSAGE=$(printf "%s" "$RESPONSE" | python3 -c '
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    print(data["choices"][0]["message"]["content"].strip())
+except Exception as e:
+    import sys
+    print(f"parse error: {e}", file=sys.stderr)
+')
+
+if [[ -z "$MESSAGE" ]]; then
+  echo "⚠️  hook: no message parsed from API response" >&2
+  exit 0
+fi
+
+echo "✅ hook: commit message generated" >&2
+
 cat > "$COMMIT_MSG_FILE" <<EOF
 $MESSAGE
 
-# Branch: $BRANCH
+# Branch: ${BRANCH:-detached}
 # Edit the message above if needed, then save and close to commit.
 EOF
