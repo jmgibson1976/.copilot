@@ -13,8 +13,9 @@ case "$COMMIT_SOURCE" in
   merge|squash|commit|message) echo "ℹ️  hook: skipping source=$COMMIT_SOURCE" >&2; exit 0 ;;
 esac
 
-# Do not overwrite an existing message.
-if [[ -s "$COMMIT_MSG_FILE" ]]; then
+# Do not overwrite an existing real message (ignore comment and blank lines).
+EXISTING_MSG=$(grep -v '^\s*#' "$COMMIT_MSG_FILE" | grep -v '^\s*$' || true)
+if [[ -n "$EXISTING_MSG" ]]; then
   echo "ℹ️  hook: commit msg file already has content, skipping" >&2
   exit 0
 fi
@@ -84,7 +85,6 @@ try:
     data = json.load(sys.stdin)
     print(data["choices"][0]["message"]["content"].strip())
 except Exception as e:
-    import sys
     print(f"parse error: {e}", file=sys.stderr)
 ')
 
