@@ -1,3 +1,7 @@
+---
+applyTo: "**"
+---
+
 ## Communication Rules
 
 - **One command per code block** — never batch multiple shell commands into a single block
@@ -18,7 +22,7 @@
 For language-specific coding rules, tests, and anti-patterns, consult:
 - `~/.copilot/instructions/python.instructions.md` (for Python projects)
 - `~/.copilot/instructions/bash.instructions.md` (for Bash projects)
-- `~/.copilot/test-instructions.md` (for language-agnostic test standards)
+- `~/.copilot/instructions/test.instructions.md` (for language-agnostic test standards)
 
 These files override general rules when more specific guidance applies.
 

@@ -10,10 +10,10 @@ Clone this repo into your home folder and follow the setup steps below.
 
 | Path | Purpose |
 |------|---------|
-| `copilot-instructions.md` | Global Copilot behavior instructions applied to every workspace |
+| `instructions/copilot.instructions.md` | Global Copilot behavior instructions applied to every workspace |
 | `instructions/python.instructions.md` | Python-specific coding standards |
 | `instructions/bash.instructions.md` | Bash-specific coding standards |
-| `test-instructions.md` | Language-agnostic testing standards |
+| `instructions/test.instructions.md` | Language-agnostic testing standards |
 | `hooks/prepare-commit-msg` | Auto-generates commit messages using GitHub Models API |
 | `hooks/post-commit` | Auto-pushes branch to remote after every commit |
 | `hooks/pre-push` | Auto-creates a draft GitHub PR on push |
@@ -80,18 +80,6 @@ Avoids passphrase prompts on every push:
 
 ```bash
 ssh-add --apple-use-keychain ~/.ssh/id_rsa
-```
-
-### 8. Configure VS Code
-
-Add the following to your VS Code `settings.json` (`Cmd+Shift+P` → `Open User Settings JSON`):
-
-```json
-{
-  "github.copilot.chat.codeGeneration.instructions": [
-    { "file": "~/.copilot/copilot-instructions.md" }
-  ]
-}
 ```
 
 ---
