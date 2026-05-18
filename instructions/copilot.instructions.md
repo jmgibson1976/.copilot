@@ -15,6 +15,8 @@ applyTo: "**"
 - **Use one code block per file edit** — one file per block for reliable Apply targeting.
 - **Do not change code without a clear request**.
 - **Do not reintroduce intentionally removed content unless explicitly requested**.
+- **Always review and update documentation after code changes** — update docs when behavior, interfaces, setup, or usage changes.
+- **Be extremely precise with documentation edits** — carefully validate what should be added, changed, or removed; avoid unnecessary or speculative doc churn.
 - **When Apply is not supported** (e.g. `bash` scripts, which VS Code always sends to the terminal), provide the full file content with changes included rather than a surgical snippet.
 
 ## Language-Specific Rules
