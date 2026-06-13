@@ -10,3 +10,4 @@ ide/
 *.sublime-workspace
 session-state/
 vscode.session.metadata.cache.json
+session-store*
