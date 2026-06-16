@@ -2,6 +2,12 @@
 applyTo: "**"
 ---
 
+> **Mirror — keep in sync:** The portable rules here (plus `python.instructions.md`,
+> `bash.instructions.md`, `test.instructions.md`) are mirrored in `~/.claude/CLAUDE.md` (used by
+> Claude Code). When you change a global convention in one, apply the equivalent change to the
+> other. Copilot-specific mechanics (Apply blocks, code-block formatting, the security scanner) do
+> not carry over and have no Claude counterpart.
+
 ## Communication Rules
 
 - **One command per code block** — never batch multiple shell commands into a single block

@@ -1,0 +1,102 @@
+{
+  "hooks/post-checkout": {
+    "mtime": 1781310192.1077416,
+    "ast_hash": "b8e7b5a18a1f69e40e4c5a5eb749ae7f",
+    "semantic_hash": ""
+  },
+  "hooks/post-commit": {
+    "mtime": 1781310192.1074226,
+    "ast_hash": "f5d72b0acb2f7c825c365d867256f9ef",
+    "semantic_hash": ""
+  },
+  "hooks/pre-push": {
+    "mtime": 1778635260.4395907,
+    "ast_hash": "54b04a5b6003d4f984107c6f77361344",
+    "semantic_hash": ""
+  },
+  "hooks/prepare-commit-msg": {
+    "mtime": 1779411285.8170009,
+    "ast_hash": "ae83f77d8ce597647c32ea13c7c6dd81",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1778717425.5834122,
+    "ast_hash": "57738f3a5330a3b119cefe5ecc58e72c",
+    "semantic_hash": ""
+  },
+  "hooks/README.md": {
+    "mtime": 1778636104.8144953,
+    "ast_hash": "e5f591b8dd17d925a4b74d8380c3f205",
+    "semantic_hash": ""
+  },
+  "hooks/pr_template.md": {
+    "mtime": 1778633901.5072093,
+    "ast_hash": "8d6defea4d926ef582a1b3331eff8bb3",
+    "semantic_hash": ""
+  },
+  "instructions/bash.instructions.md": {
+    "mtime": 1778679156.5329547,
+    "ast_hash": "65cb0002ab837bcc196afbc3f7165a13",
+    "semantic_hash": ""
+  },
+  "instructions/copilot.instructions.md": {
+    "mtime": 1781324343.929352,
+    "ast_hash": "3ec20e46816ee02287bad04016996b21",
+    "semantic_hash": ""
+  },
+  "instructions/python.instructions.md": {
+    "mtime": 1778679144.9895487,
+    "ast_hash": "440474518180eef11228a351ddc84633",
+    "semantic_hash": ""
+  },
+  "instructions/test.instructions.md": {
+    "mtime": 1778679167.124268,
+    "ast_hash": "ff95d4aa2bca8725e598890d9e35915d",
+    "semantic_hash": ""
+  },
+  "skills/graphify/SKILL.md": {
+    "mtime": 1781321143.6486762,
+    "ast_hash": "dc2c6a9163802287c4d6ccd08482ee9b",
+    "semantic_hash": ""
+  },
+  "skills/graphify/references/add-watch.md": {
+    "mtime": 1781231703.6559625,
+    "ast_hash": "0df0589623217ca38a12bdcabfb42f4c",
+    "semantic_hash": ""
+  },
+  "skills/graphify/references/exports.md": {
+    "mtime": 1781231703.6561408,
+    "ast_hash": "7fb1a81aca17a462db70684a324fcfb0",
+    "semantic_hash": ""
+  },
+  "skills/graphify/references/extraction-spec.md": {
+    "mtime": 1781231703.656382,
+    "ast_hash": "24808b03abfeaf5f6435bb69c0125b2c",
+    "semantic_hash": ""
+  },
+  "skills/graphify/references/github-and-merge.md": {
+    "mtime": 1781231703.6564906,
+    "ast_hash": "cde13df085e4c492aeb7ba298a996d0d",
+    "semantic_hash": ""
+  },
+  "skills/graphify/references/hooks.md": {
+    "mtime": 1781231703.6565857,
+    "ast_hash": "3f545db6ce646650bb9de588f5512a27",
+    "semantic_hash": ""
+  },
+  "skills/graphify/references/query.md": {
+    "mtime": 1781231703.656914,
+    "ast_hash": "c2a8e798674a81b02aa9975f43023819",
+    "semantic_hash": ""
+  },
+  "skills/graphify/references/transcribe.md": {
+    "mtime": 1781231703.6570308,
+    "ast_hash": "70f6aa30d6211f3a2c7e9fc45479f50c",
+    "semantic_hash": ""
+  },
+  "skills/graphify/references/update.md": {
+    "mtime": 1781231703.6572528,
+    "ast_hash": "0dad167a95bdb389f02fecffb60b1bc8",
+    "semantic_hash": ""
+  }
+}
