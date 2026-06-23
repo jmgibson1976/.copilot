@@ -15,6 +15,7 @@ applyTo: "**"
 
 ## Code Generation Rules
 
+- **Never commit or push** — do not run `git commit`, `git push`, or any command that writes git history. Stop at file edits; the user reviews and commits when ready.
 - **Make surgical, targeted edits** — never provide full file replacements that wipe out surrounding code. Use `...existing code...` markers to show only the lines being added or changed.
 - **Read files fresh before editing** — for any file being modified, rely on current contents, not prior responses.
 - **Include filepath comments for apply-ready edit blocks** — required when proposing file edits intended for Apply.
