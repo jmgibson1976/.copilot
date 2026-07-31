@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# One-time GitHub Copilot device-flow login for the git hooks.
+# Run this once; it stores a long-lived OAuth token the hooks reuse.
+set -u
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/copilot-auth.sh
+source "${SCRIPT_DIR}/lib/copilot-auth.sh"
+
+copilot_login

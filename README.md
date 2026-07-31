@@ -14,7 +14,7 @@ Clone this repo into your home folder and follow the setup steps below.
 | `instructions/python.instructions.md` | Python-specific coding standards |
 | `instructions/bash.instructions.md` | Bash-specific coding standards |
 | `instructions/test.instructions.md` | Language-agnostic testing standards |
-| `hooks/prepare-commit-msg` | Auto-generates commit messages using GitHub Models API |
+| `hooks/prepare-commit-msg` | Auto-generates commit messages using GitHub Copilot (run `hooks/copilot-login` once) |
 | `hooks/post-commit` | Auto-pushes branch to remote after every commit |
 | `hooks/pre-push` | Auto-creates a draft GitHub PR on push |
 | `hooks/pr_template.md` | PR body template with dynamic value injection |

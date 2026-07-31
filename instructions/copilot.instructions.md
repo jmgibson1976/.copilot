@@ -26,6 +26,17 @@ applyTo: "**"
 - **Be extremely precise with documentation edits** — carefully validate what should be added, changed, or removed; avoid unnecessary or speculative doc churn.
 - **When Apply is not supported** (e.g. `bash` scripts, which VS Code always sends to the terminal), provide the full file content with changes included rather than a surgical snippet.
 
+## Definition of Done — no loose ends, no tech debt
+
+A fix is not done when the symptom disappears. Before reporting back, close the whole loop:
+
+- **Fix the class, not the instance** — if a bug was possible because two places can silently disagree (env file vs container config, mapping vs bound port, mirror docs), make the disagreement impossible or loudly detectable; don't just correct today's value.
+- **Prove it end-to-end** — exercise the real path and show the observed result, including the negative case. A passing log line is not proof the feature works.
+- **Update every artifact the change invalidates** — docs, `.env.example`, READMEs, agent instruction files, mirror pairs — in the same change, not "later".
+- **Note upper-environment (staging/prod) impact** whenever a fix touches config, secrets, ports, or deploy-time wiring. Local-only fixes that silently don't hold in prod are debt.
+- **Document silent failure modes and, where cheap, make them loud** — anything that can boot green while broken must be called out with the signal that actually detects it.
+- **Surface what you did not fix** — state remaining risks and follow-ups explicitly. A known loose end that is written down is not debt; an unmentioned one is.
+
 ## Language-Specific Rules
 
 For language-specific coding rules, tests, and anti-patterns, consult:

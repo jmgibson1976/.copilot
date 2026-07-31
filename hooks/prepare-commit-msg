@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Generates a commit message from staged diff using GitHub Models API.
-# Set HOOK_DEBUG=1 to enable verbose output.
+# Generates a commit message from staged diff using GitHub Copilot.
+# One-time setup: run ./copilot-login  (stores an OAuth token the hook reuses).
+# Override the model with COMMIT_HOOK_MODEL. Set HOOK_DEBUG=1 for verbose output.
 
 set -u
 
@@ -27,7 +28,6 @@ if [[ -n "$EXISTING_MSG" ]]; then
   exit 0
 fi
 
-command -v gh >/dev/null 2>&1 || { echo "⚠️  hook: gh not found" >&2; exit 0; }
 command -v curl >/dev/null 2>&1 || { echo "⚠️  hook: curl not found" >&2; exit 0; }
 command -v python3 >/dev/null 2>&1 || { echo "⚠️  hook: python3 not found" >&2; exit 0; }
 
@@ -49,17 +49,18 @@ fi
 
 debug "diff length=${#DIFF} chars"
 
-GH_TOKEN=$(gh auth token 2>/dev/null || true)
-if [[ -z "$GH_TOKEN" ]]; then
-  echo "⚠️  hook: no gh token, skipping" >&2
+# Load the shared Copilot auth + chat helper.
+LIB="$(dirname "$0")/lib/copilot-auth.sh"
+if [[ ! -f "$LIB" ]]; then
+  echo "⚠️  hook: lib/copilot-auth.sh missing, skipping" >&2
   exit 0
 fi
+# shellcheck source=lib/copilot-auth.sh
+source "$LIB"
 
-echo "ℹ️  hook: calling GitHub Models API..." >&2
+echo "ℹ️  hook: asking GitHub Copilot for a commit message..." >&2
 
-PROMPT="You are an expert at writing git commit messages following the Conventional Commits specification.
-
-$BRANCH_HINT
+SYSTEM_PROMPT="You are an expert at writing git commit messages following the Conventional Commits specification.
 
 Infer the correct type from this list if not provided: feat | fix | hotfix | refactor | test | docs | chore
 
@@ -70,38 +71,18 @@ Rules:
 - Use present tense imperative: 'add', 'fix', 'update', 'remove' — not 'added', 'fixed'
 - Be specific — mention file names, function names, or behavior changes
 - Do NOT wrap in markdown code blocks
-- Do NOT include any preamble or commentary — output ONLY the raw commit message
+- Do NOT include any preamble or commentary — output ONLY the raw commit message"
+
+USER_PROMPT="$BRANCH_HINT
 
 Staged diff:
 $DIFF"
 
-ESCAPED_PROMPT=$(printf "%s" "$PROMPT" | python3 -c 'import sys,json; print(json.dumps(sys.stdin.buffer.read().decode("utf-8", errors="replace")))')
-
-RESPONSE=$(curl -fsS --max-time 20 \
-  -H "Authorization: Bearer $GH_TOKEN" \
-  -H "Content-Type: application/json" \
-  https://models.inference.ai.azure.com/chat/completions \
-  -d "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":$ESCAPED_PROMPT}],\"temperature\":0.2}" \
-  2>&1 || true)
-
-if [[ -z "$RESPONSE" ]]; then
-  echo "⚠️  hook: empty response from API" >&2
-  exit 0
-fi
-
-debug "raw API response: $RESPONSE"
-
-MESSAGE=$(printf "%s" "$RESPONSE" | python3 -c '
-import sys, json
-try:
-    data = json.load(sys.stdin)
-    print(data["choices"][0]["message"]["content"].strip())
-except Exception as e:
-    print(f"parse error: {e}", file=sys.stderr)
-')
+# copilot_chat fails open: any auth/network/API error returns non-zero and we skip.
+MESSAGE=$(copilot_chat "$SYSTEM_PROMPT" "$USER_PROMPT" || true)
 
 if [[ -z "$MESSAGE" ]]; then
-  echo "⚠️  hook: no message parsed from API response" >&2
+  echo "⚠️  hook: no message from Copilot (run ./copilot-login? set HOOK_DEBUG=1), skipping" >&2
   exit 0
 fi
 

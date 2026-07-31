@@ -7,7 +7,7 @@ For project setup and install instructions see the [project README](../README.md
 
 ## Hooks Included
 
-- `prepare-commit-msg` — Generates a commit message from the staged diff using GitHub Models API via `gh` auth token.
+- `prepare-commit-msg` — Generates a commit message from the staged diff using GitHub Copilot (run `copilot-login` once to authorize; model overridable via `COMMIT_HOOK_MODEL`, default `gpt-4o-mini`). Shared auth lives in `lib/copilot-auth.sh`.
 - `post-commit` — Automatically pushes the current branch after each commit, setting upstream on first push.
 - `pre-push` — Auto-creates a draft GitHub PR for the current branch if one does not already exist.
 
@@ -25,7 +25,9 @@ Instead use:
 git commit
 ```
 
-The hook reads your staged diff, calls the GitHub Models API (`gpt-4o-mini`), pre-fills your commit message following [Conventional Commits](https://www.conventionalcommits.org/), and opens your editor to review before confirming.
+The hook reads your staged diff, asks GitHub Copilot (`gpt-4o-mini` by default) for a message following [Conventional Commits](https://www.conventionalcommits.org/), pre-fills it, and opens your editor to review before confirming. It no-ops if Copilot auth is missing or fails (the commit proceeds with an empty template) — run `copilot-login` once to authorize.
+
+> **Note:** this uses the unofficial, reverse-engineered Copilot chat API (the same flow VS Code Copilot Chat uses). It may break if GitHub changes the client; bump the constants at the top of `lib/copilot-auth.sh` if so.
 
 Branch prefixes are used as type hints:
 
