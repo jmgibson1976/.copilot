@@ -8,15 +8,13 @@
 - [ ] `docs` — documentation only
 - [ ] `chore` — build, deps, config, tooling
 
+<!-- copilot:auto:start · Copilot regenerates this block on every push — edit OUTSIDE the markers -->
 ## Summary
-<!-- What does this PR do and why? One clear paragraph. -->
-
+<!-- Filled by the pre-push hook from your branch's commits. -->
 
 ## Changes
-<!-- Key files/modules changed and what changed in each -->
 -
--
--
+<!-- copilot:auto:end -->
 
 ## Screenshots / Demo
 <!-- If UI or CLI output changed, add a screenshot or paste terminal output -->
