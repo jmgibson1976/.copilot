@@ -146,10 +146,11 @@ json.dump({"token": os.environ["TOK"], "expires_at": int(os.environ["EXP"] or 0)
   printf "%s" "$tok"
 }
 
-# copilot_chat SYSTEM_PROMPT USER_PROMPT  → echoes completion text; non-zero on failure.
+# copilot_chat SYSTEM_PROMPT USER_PROMPT [MODEL]  → echoes completion text; non-zero on failure.
+# MODEL (3rd arg) overrides; else $COMMIT_HOOK_MODEL; else gpt-4o-mini.
 copilot_chat() {
   local system="$1" user="$2"
-  local model="${COMMIT_HOOK_MODEL:-gpt-4o-mini}"
+  local model="${3:-${COMMIT_HOOK_MODEL:-gpt-4o-mini}}"
 
   local session; session=$(_copilot_session_token) || return 1
 

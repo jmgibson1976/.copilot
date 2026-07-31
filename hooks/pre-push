@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Auto-creates a GitHub draft PR on push if one doesn't exist yet.
+# Auto-creates a GitHub draft PR on push (if none exists), and refreshes a
+# Copilot-written Summary/Changes block as new commits land on the branch.
+# The Copilot region is delimited by markers; everything else you edit by hand
+# (ticked checkboxes, reviewer notes) is preserved across updates.
 # Set HOOK_DEBUG=1 to enable verbose output.
 
 set -u
@@ -53,120 +56,119 @@ SLUG="${BRANCH#*/}"
 DESCRIPTION=$(printf "%s" "$SLUG" | tr '_-' '  ' | xargs)
 TITLE="[$TYPE] $DESCRIPTION"
 
-# Skip if PR already exists
+# --- Gather context (fast local git / gh reads) ---
 EXISTING=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number' 2>/dev/null || true)
-if [[ -n "$EXISTING" ]]; then
-  printf "ℹ️  PR #%s already exists for branch '%s'\n" "$EXISTING" "$BRANCH"
-  exit 0
-fi
 
-CHANGED_FILES=$(git diff --name-only "${REMOTE_NAME}/${DEFAULT_BASE}...${BRANCH}" 2>/dev/null | sed 's/^/- /')
+CHANGED_FILES=$(git diff --name-only "${REMOTE_NAME}/${DEFAULT_BASE}...${BRANCH}" 2>/dev/null | sed 's/^/- /' | head -c 4000)
 [[ -z "$CHANGED_FILES" ]] && CHANGED_FILES="- (no diff against ${DEFAULT_BASE})"
+
+# Commit subjects on this branch — high-signal, compact input for the summary.
+# HEAD already contains the commits being pushed, so this reflects them pre-push.
+COMMIT_LOG=$(git log --format='- %s' "${REMOTE_NAME}/${DEFAULT_BASE}..${BRANCH}" 2>/dev/null | head -c 6000)
+[[ -z "$COMMIT_LOG" ]] && COMMIT_LOG="- ${DESCRIPTION}"
 
 REPO=$(gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)
 REPO_URL=$(gh repo view --json url --jq '.url' 2>/dev/null || true)
-
-debug "repo=$REPO base=$DEFAULT_BASE branch=$BRANCH title=$TITLE"
-
-# Build PR body using python3 for reliable template rendering
 TEMPLATE_FILE="$(dirname "$0")/pr_template.md"
 
-BODY=$(python3 - "$TEMPLATE_FILE" "$TYPE" "$CHANGED_FILES" "$DESCRIPTION" <<'PYEOF'
-import sys
+debug "repo=$REPO base=$DEFAULT_BASE branch=$BRANCH title=$TITLE existing=${EXISTING:-none}"
 
-template_path = sys.argv[1]
-pr_type       = sys.argv[2]
-changed_files = sys.argv[3]
-summary       = sys.argv[4]
+# --- Copilot summary (fail-open: missing/error → mechanical fallback) ---
+COPILOT_LIB="$(dirname "$0")/lib/copilot-auth.sh"
+[[ -f "$COPILOT_LIB" ]] && source "$COPILOT_LIB"
 
-valid_types = ["feat", "fix", "hotfix", "refactor", "test", "docs", "chore"]
+BLOCK_START="<!-- copilot:auto:start · regenerated each push; edit OUTSIDE these markers -->"
+BLOCK_END="<!-- copilot:auto:end -->"
 
-try:
-    with open(template_path) as f:
-        lines = f.readlines()
-except FileNotFoundError:
-    # Inline fallback if template is missing
-    print(f"## Type\n`{pr_type}`\n\n## Summary\n{summary}\n\n## Changes\n{changed_files}")
-    sys.exit(0)
+# Mechanical fallback block when Copilot is unavailable.
+fallback_block() {
+  printf '## Summary\n%s\n\n## Changes\n%s\n' "$DESCRIPTION" "$CHANGED_FILES"
+}
 
-output = []
-in_changes = False
-in_summary = False
-
-for line in lines:
-    # Pre-check the matching type checkbox
-    checked = False
-    for t in valid_types:
-        marker = f"- [ ] `{t}`"
-        if marker in line:
-            if t == pr_type:
-                line = line.replace("- [ ]", "- [x]", 1)
-            checked = True
-            break
-
-    # Inject summary after the summary comment line
-    if in_summary:
-        if line.strip().startswith("<!--") or line.strip() == "":
-            output.append(line)
-            if line.strip() == "":
-                in_summary = False
-                output.append(f"{summary}\n")
-            continue
-        else:
-            in_summary = False
-
-    if "## Summary" in line:
-        in_summary = True
-        output.append(line)
-        continue
-
-    # Inject changed files after the changes comment line
-    if in_changes:
-        if line.strip().startswith("<!--"):
-            output.append(line)
-            continue
-        if line.strip().startswith("-"):
-            in_changes = False
-            output.append(changed_files + "\n")
-            continue
-        in_changes = False
-
-    if "## Changes" in line:
-        in_changes = True
-        output.append(line)
-        continue
-
-    output.append(line)
-
-print("".join(output), end="")
-PYEOF
-)
-
-if [[ -z "$BODY" ]]; then
-  debug "template rendering failed — using inline fallback"
-  BODY="## Type
-\`$TYPE\`
-
+# Echo an AI-written Summary/Changes block, or return non-zero if unavailable.
+ai_block() {
+  type copilot_chat >/dev/null 2>&1 || return 1
+  local sys usr out
+  sys="You write GitHub pull request descriptions. Output GitHub-flavored markdown containing EXACTLY these two sections and nothing else:
 ## Summary
-$DESCRIPTION
-
+(2-4 sentences: what this PR does and why, synthesized across ALL the commits — prose, not a list)
 ## Changes
-$CHANGED_FILES
+(a bullet list grouping the key changes by logical unit — not one bullet per file)
+Be specific and concrete. No preamble, no extra sections, no code fences."
+  usr="PR title: ${TITLE}
+Base: ${DEFAULT_BASE}  →  Branch: ${BRANCH}
 
-## Tests
-- [ ] Relevant tests pass
-- [ ] New tests added for behavior changes
-- [ ] No tests needed (docs/chore)
+Commits on this branch:
+${COMMIT_LOG}
 
-## Checklist
-- [ ] Lint/type checks pass
-- [ ] Docs/config updated if needed"
-fi
+Files changed:
+${CHANGED_FILES}"
+  # PR prose gets a stronger model than the commit hook (override via PR_HOOK_MODEL).
+  out=$(copilot_chat "$sys" "$usr" "${PR_HOOK_MODEL:-gpt-4.1}") || return 1
+  [[ -n "$out" ]] || return 1
+  printf "%s" "$out"
+}
 
-debug "PR body preview: $(printf "%s" "$BODY" | head -c 300)"
-
+# The slow work (Copilot call + gh create/edit) runs in the background so the
+# push itself is never delayed.
 (
+  if BLOCK=$(ai_block); then
+    debug "using Copilot-generated PR summary"
+    AI_OK=1
+  else
+    debug "Copilot unavailable — using mechanical summary"
+    BLOCK=$(fallback_block)
+    AI_OK=0
+  fi
+  MANAGED="${BLOCK_START}
+${BLOCK}
+${BLOCK_END}"
+
+  if [[ -n "$EXISTING" ]]; then
+    # --- Update path: refresh ONLY the managed region; preserve human edits. ---
+    if [[ "$AI_OK" != "1" ]]; then
+      printf "ℹ️  PR #%s exists; Copilot unavailable, leaving its description unchanged\n" "$EXISTING"
+      exit 0
+    fi
+    CUR=$(gh pr view "$EXISTING" --json body --jq '.body' 2>/dev/null || true)
+    if ! printf "%s" "$CUR" | grep -q "copilot:auto:start"; then
+      printf "ℹ️  PR #%s has no copilot:auto markers — leaving its description untouched\n" "$EXISTING"
+      exit 0
+    fi
+    NEW=$(CUR="$CUR" MANAGED="$MANAGED" python3 -c '
+import os, re
+cur = os.environ["CUR"]; managed = os.environ["MANAGED"]
+# Replace between the markers; lambda avoids backslash/group-ref surprises.
+print(re.sub(r"(?s)<!-- copilot:auto:start.*?<!-- copilot:auto:end -->",
+             lambda m: managed, cur, count=1))
+')
+    if printf "%s" "$NEW" | gh pr edit "$EXISTING" --body-file - >/dev/null 2>&1; then
+      printf "✅ Updated PR #%s summary (%s commits on branch)\n" "$EXISTING" "$(printf '%s' "$COMMIT_LOG" | grep -c '^- ')"
+    else
+      printf "⚠️  Could not update PR #%s description\n" "$EXISTING"
+    fi
+    exit 0
+  fi
+
+  # --- Create path: render template (check type box) + inject managed block. ---
   sleep 5
+  BODY=$(TEMPLATE_FILE="$TEMPLATE_FILE" PTYPE="$TYPE" MANAGED="$MANAGED" START="$BLOCK_START" END="$BLOCK_END" python3 -c '
+import os, re
+try:
+    body = open(os.environ["TEMPLATE_FILE"]).read()
+except FileNotFoundError:
+    body = "## Type\n\n" + os.environ["START"] + "\n" + os.environ["END"] + "\n"
+ptype = os.environ["PTYPE"]; managed = os.environ["MANAGED"]
+body = re.sub(r"- \[ \] `%s`" % re.escape(ptype), "- [x] `%s`" % ptype, body, count=1)
+if "copilot:auto:start" in body:
+    body = re.sub(r"(?s)<!-- copilot:auto:start.*?<!-- copilot:auto:end -->",
+                  lambda m: managed, body, count=1)
+else:
+    body = body.rstrip() + "\n\n" + managed + "\n"
+print(body)
+')
+  [[ -z "$BODY" ]] && BODY="$MANAGED"
+
   printf "🔀 Creating PR: %s\n" "$TITLE"
   for i in 1 2 3 4 5; do
     RESULT=$(gh pr create \

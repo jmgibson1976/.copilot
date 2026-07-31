@@ -9,7 +9,7 @@ For project setup and install instructions see the [project README](../README.md
 
 - `prepare-commit-msg` — Generates a commit message from the staged diff using GitHub Copilot (run `copilot-login` once to authorize; model overridable via `COMMIT_HOOK_MODEL`, default `gpt-4o-mini`). Shared auth lives in `lib/copilot-auth.sh`.
 - `post-commit` — Automatically pushes the current branch after each commit, setting upstream on first push.
-- `pre-push` — Auto-creates a draft GitHub PR for the current branch if one does not already exist.
+- `pre-push` — Auto-creates a draft GitHub PR for the current branch, with a Copilot-written Summary/Changes block that refreshes on each subsequent push. Reuses `lib/copilot-auth.sh`.
 
 ---
 
@@ -47,12 +47,13 @@ Branch prefixes are used as type hints:
 
 ### Auto PR Creation
 
-`pre-push` fires on every `git push` to a non-default branch and attempts to create a draft PR using `pr_template.md`.
+`pre-push` fires on every `git push` to a non-default branch. On the first push it creates a draft PR from `pr_template.md`; on later pushes it **updates** the existing PR's Copilot-managed Summary/Changes block (see below). The Copilot call and the `gh` create/edit run in the background, so the push itself is never delayed.
 
-PR creation is skipped if:
+PR **creation** is skipped if:
 - You are on `main` or `master`
-- A PR already exists for the branch
 - There are no commits ahead of the base branch
+
+When a PR already exists, the hook **updates** it instead of skipping — but only the region between the `copilot:auto` markers. If Copilot is unavailable, or the PR body has no markers (e.g. created before this feature), the existing description is left untouched.
 
 ---
 
@@ -74,19 +75,22 @@ Useful for diagnosing why a hook skipped or failed without modifying hook files.
 
 ## PR Template (`pr_template.md`)
 
-The `pre-push` hook loads `pr_template.md` and injects the following values automatically:
+The `pre-push` hook loads `pr_template.md` and fills it automatically:
 
 - **Type** — matching checkbox pre-checked based on branch prefix
-- **Summary** — derived from the branch name slug
-- **Changes** — list of files changed against the base branch
+- **Summary / Changes** — written by GitHub Copilot from the branch's commit
+  messages + changed files, inside the `<!-- copilot:auto:start -->` … `<!-- copilot:auto:end -->`
+  markers. This block is **regenerated on every push**; everything outside the
+  markers (ticked checkboxes, reviewer notes) is preserved.
 
-To customize PR structure, edit `pr_template.md` directly. Changes are picked up automatically on next push.
+PR prose uses a stronger model than the commit hook — `gpt-4.1` by default
+(override via `PR_HOOK_MODEL`), vs `gpt-4o-mini` for commit messages
+(`COMMIT_HOOK_MODEL`). If Copilot is unavailable, the block falls back to a
+branch-name summary + file list so the PR is still created.
 
-To update an existing PR body after editing the template:
-
-```bash
-gh pr edit --body "$(cat ~/.copilot/hooks/pr_template.md)"
-```
+To customize PR structure, edit `pr_template.md` directly — but keep the
+`copilot:auto` markers, or the Summary/Changes will no longer auto-update.
+Template changes are picked up on the next push.
 
 To open an existing PR in your browser:
 
