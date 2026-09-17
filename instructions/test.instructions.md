@@ -18,6 +18,17 @@ applyTo: "**"
 - **Independent** — tests pass in any order, no shared mutable state.
 - **Fast** — unit tests run instantly; integration tests are marked/grouped separately.
 
+## CI Is Part of the Test
+
+- **A test CI does not run is not a gate.** When a repo has CI, wire new suites, runners and their
+  required services into it in the same change; a suite nobody runs on push rots silently.
+- **Local green ≠ CI green.** Dev machines have services running and different tool versions, so a
+  test that quietly reaches real infra passes locally and fails only in CI — or passes in both while
+  proving nothing, when the response is empty. Prefer mocking, pin tool versions, and verify against
+  the real failure condition: an unreachable host, the other origin, the older linter.
+- **Never trust `cmd | tail; echo $?`** — that is the pipeline tail's exit status, not the command's,
+  and it reports success for a failing gate.
+
 ## Coverage Expectations
 
 - Aim for >80% coverage on core logic; less critical for boilerplate/config.

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Generates a commit message from staged diff using GitHub Copilot.
 # One-time setup: run ./copilot-login  (stores an OAuth token the hook reuses).
-# Override the model with COMMIT_HOOK_MODEL. Set HOOK_DEBUG=1 for verbose output.
+# Override the model with COMMIT_HOOK_MODEL (default gpt-4.1) and the diff budget in characters with
+# COMMIT_HOOK_DIFF_BUDGET (default 100000). Set HOOK_DEBUG=1 for verbose output.
 
 set -u
 
@@ -41,13 +42,23 @@ else
   BRANCH_HINT="Branch: ${BRANCH:-detached} (no type prefix — infer type from the diff)"
 fi
 
-DIFF=$(git diff --cached --no-ext-diff 2>/dev/null | head -c 12000)
+# The model gets a COMPLETE file list and a PRIORITIZED, budgeted diff (code first, prose last,
+# lock files never), built by lib/staged_diff.py. It used to get `head -c 12000` of the raw diff,
+# which git orders by path with uppercase first — so a 50-file feature showed the model CLAUDE.md
+# and docs/ alone and was titled "fix: update CLAUDE.md for clarity and accuracy".
+DIFF_BUILDER="$(dirname "$0")/lib/staged_diff.py"
+if [[ ! -f "$DIFF_BUILDER" ]]; then
+  echo "⚠️  hook: lib/staged_diff.py missing, skipping" >&2
+  exit 0
+fi
+DIFF=$(git diff --cached --no-ext-diff --no-color 2>/dev/null \
+  | python3 "$DIFF_BUILDER" --budget "${COMMIT_HOOK_DIFF_BUDGET:-100000}" 2>/dev/null || true)
 if [[ -z "$DIFF" ]]; then
   echo "⚠️  hook: no staged diff found, skipping" >&2
   exit 0
 fi
 
-debug "diff length=${#DIFF} chars"
+debug "context length=${#DIFF} chars"
 
 # Load the shared Copilot auth + chat helper.
 LIB="$(dirname "$0")/lib/copilot-auth.sh"
@@ -57,29 +68,16 @@ if [[ ! -f "$LIB" ]]; then
 fi
 # shellcheck source=lib/copilot-auth.sh
 source "$LIB"
+# shellcheck source=lib/commit-message.sh
+source "$(dirname "$0")/lib/commit-message.sh"
 
 echo "ℹ️  hook: asking GitHub Copilot for a commit message..." >&2
 
-SYSTEM_PROMPT="You are an expert at writing git commit messages following the Conventional Commits specification.
-
-Infer the correct type from this list if not provided: feat | fix | hotfix | refactor | test | docs | chore
-
-Rules:
-- First line: '<type>: <short imperative description>' — max 72 chars, no period
-- Blank line after first line
-- Body: bullet points describing WHAT changed and WHY, one per file/module changed
-- Use present tense imperative: 'add', 'fix', 'update', 'remove' — not 'added', 'fixed'
-- Be specific — mention file names, function names, or behavior changes
-- Do NOT wrap in markdown code blocks
-- Do NOT include any preamble or commentary — output ONLY the raw commit message"
-
-USER_PROMPT="$BRANCH_HINT
-
-Staged diff:
-$DIFF"
 
 # copilot_chat fails open: any auth/network/API error returns non-zero and we skip.
-MESSAGE=$(copilot_chat "$SYSTEM_PROMPT" "$USER_PROMPT" || true)
+# gpt-4.1 by default (the PR hook's model): gpt-4o-mini titled from whichever file came first.
+# Preview what this would say for any diff with ./commit-msg-preview.
+MESSAGE=$(commit_message_for "$DIFF" "$BRANCH_HINT" || true)
 
 if [[ -z "$MESSAGE" ]]; then
   echo "⚠️  hook: no message from Copilot (run ./copilot-login? set HOOK_DEBUG=1), skipping" >&2

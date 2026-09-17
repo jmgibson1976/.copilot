@@ -54,6 +54,8 @@ fi
 # order is randomized per-process by PYTHONHASHSEED, so community assignments
 # churn run-to-run. Pinning it makes graphify-out reproducible.
 export PYTHONHASHSEED=0
+# Skip graphify's dated pre-overwrite snapshots (graphify-out/<YYYY-MM-DD>/); the graph is regenerable from source.
+export GRAPHIFY_NO_BACKUP=1
 
 # Skip during rebase/merge/cherry-pick to avoid blocking --continue with unstaged changes
 GIT_DIR=$(git rev-parse --git-dir 2>/dev/null)

@@ -32,10 +32,11 @@ A fix is not done when the symptom disappears. Before reporting back, close the 
 
 - **Fix the class, not the instance** — if a bug was possible because two places can silently disagree (env file vs container config, mapping vs bound port, mirror docs), make the disagreement impossible or loudly detectable; don't just correct today's value.
 - **Prove it end-to-end** — exercise the real path and show the observed result, including the negative case. A passing log line is not proof the feature works.
-- **Update every artifact the change invalidates** — docs, `.env.example`, READMEs, agent instruction files, mirror pairs — in the same change, not "later".
+- **Update every artifact the change invalidates** — docs, `.env.example`, READMEs, agent instruction files, mirror pairs, **CI config** — in the same change, not "later".
 - **Note upper-environment (staging/prod) impact** whenever a fix touches config, secrets, ports, or deploy-time wiring. Local-only fixes that silently don't hold in prod are debt.
 - **Document silent failure modes and, where cheap, make them loud** — anything that can boot green while broken must be called out with the signal that actually detects it.
-- **Surface what you did not fix** — state remaining risks and follow-ups explicitly. A known loose end that is written down is not debt; an unmentioned one is.
+- **Resolve it, don't offer to** — if you identify something that needs fixing and you have what you need to fix it, fix it in the same change and report it as done. Never end with "want me to…?" about work already in scope; that hands back a decision the request already made. If the recommendation is "build a list and add tests", build the list and add the tests. When a guard needs a hand-maintained allow-list, prefer broadening the rule until the list is unnecessary over shipping the list as a documented residual.
+- **Surface what you did not fix** — state remaining risks and follow-ups explicitly. A known loose end that is written down is not debt; an unmentioned one is. This means genuinely blocked items only: a decision that is the user's to make, a destructive or outward-facing action, or something needing information you do not have. Report those as blocked, not as a menu of optional extras.
 
 ## Language-Specific Rules
 
