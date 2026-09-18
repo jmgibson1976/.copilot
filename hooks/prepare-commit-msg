@@ -3,6 +3,8 @@
 # One-time setup: run ./copilot-login  (stores an OAuth token the hook reuses).
 # Override the model with COMMIT_HOOK_MODEL (default gpt-4.1) and the diff budget in characters with
 # COMMIT_HOOK_DIFF_BUDGET (default 100000). Set HOOK_DEBUG=1 for verbose output.
+# Always fails open (the commit proceeds with an empty template). "no staged diff found" means the
+# index is empty; "produced no context" means the index is NOT empty and the builder is broken.
 
 set -u
 
@@ -51,10 +53,19 @@ if [[ ! -f "$DIFF_BUILDER" ]]; then
   echo "⚠️  hook: lib/staged_diff.py missing, skipping" >&2
   exit 0
 fi
-DIFF=$(git diff --cached --no-ext-diff --no-color 2>/dev/null \
-  | python3 "$DIFF_BUILDER" --budget "${COMMIT_HOOK_DIFF_BUDGET:-100000}" 2>/dev/null || true)
-if [[ -z "$DIFF" ]]; then
+# Two different skips, kept apart on purpose: an empty index is quiet and normal, while a non-empty
+# index the builder cannot turn into context is a BUG in the builder and says so. They used to share
+# one line, and the builder's stderr was discarded, so a ⚡-prefixed path it could not parse read as
+# "no staged diff found" (git C-quotes non-ASCII paths; see lib/staged_diff.py).
+if git diff --cached --quiet 2>/dev/null; then
   echo "⚠️  hook: no staged diff found, skipping" >&2
+  exit 0
+fi
+DIFF=$(git diff --cached --no-ext-diff --no-color 2>/dev/null \
+  | python3 "$DIFF_BUILDER" --budget "${COMMIT_HOOK_DIFF_BUDGET:-100000}" || true)
+if [[ -z "$DIFF" ]]; then
+  STAGED_COUNT=$(git diff --cached --name-only 2>/dev/null | wc -l | tr -d ' ')
+  echo "⚠️  hook: ${STAGED_COUNT} staged file(s) but lib/staged_diff.py produced no context (a builder bug: run 'bats ~/.copilot/hooks/tests/'), skipping" >&2
   exit 0
 fi
 

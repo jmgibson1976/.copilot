@@ -108,3 +108,66 @@ context() { # budget
   [ "$status" -eq 1 ]
   [ -z "$output" ]
 }
+
+# Git C-quotes any path with a non-ASCII byte (`core.quotepath`), a space is bare, and a `"` or `\`
+# is quoted regardless of quotepath. The Volt pages are `⚡name.blade.php`, so a commit touching
+# only those was parsed as ZERO files and the hook reported "no staged diff found"; in a mixed
+# commit they were dropped from the list and their hunks counted against the previous file.
+
+@test "a commit touching only a ⚡ Volt page is parsed, with the path decoded" {
+  stage "resources/views/pages/⚡store.blade.php" "<div>store</div>"
+
+  run context 20000
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | grep -q '^  A  resources/views/pages/⚡store.blade.php  (+1/-0)'
+  printf '%s' "$output" | grep -q '<div>store</div>'
+  ! printf '%s' "$output" | grep -q '\\342\\232\\241'
+}
+
+@test "a quoted path in a mixed commit is listed and its hunks are not charged to the previous file" {
+  stage app/A.php "<?php // a"
+  stage "resources/views/pages/⚡store.blade.php" "$(big 50)"
+
+  run context 20000
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | grep -q '^  A  app/A.php  (+1/-0)'
+  printf '%s' "$output" | grep -q '^  A  resources/views/pages/⚡store.blade.php  (+50/-0)'
+  # The ⚡ hunk sits under its own decoded header, after the code file.
+  code_at=$(printf '%s' "$output" | grep -n '^diff --git a/app/A.php' | cut -d: -f1)
+  volt_at=$(printf '%s' "$output" | grep -n '^diff --git a/resources/views/pages/⚡store.blade.php' | cut -d: -f1)
+  [ -n "$code_at" ]
+  [ -n "$volt_at" ]
+  [ "$code_at" -lt "$volt_at" ]
+}
+
+@test "a rename of a quoted path shows old -> new decoded" {
+  stage "pages/⚡old.blade.php" "<div>same content so git sees a rename</div>"
+  git -C "$REPO" commit -q -m one
+  git -C "$REPO" mv "pages/⚡old.blade.php" "pages/⚡new.blade.php"
+
+  run context 20000
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | grep -q '^  R  pages/⚡old.blade.php -> pages/⚡new.blade.php'
+}
+
+@test "paths with a space, a double quote and a backslash parse in both bare and quoted forms" {
+  stage "docs/with space.md" "spaced"
+  stage 'app/we"ird.php' "quoted"
+  stage 'app/back\slash.php' "backslashed"
+
+  run context 20000
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | grep -q '^  A  docs/with space.md  (+1/-0)'
+  printf '%s' "$output" | grep -q '^  A  app/we"ird.php  (+1/-0)'
+  printf '%s' "$output" | grep -q '^  A  app/back\\slash.php  (+1/-0)'
+}
+
+@test "a non-UTF-8 byte in a staged file does not crash the builder" {
+  mkdir -p "$REPO/app"
+  printf '<?php // caf\xe9\n' > "$REPO/app/Latin.php"
+  git -C "$REPO" add app/Latin.php
+
+  run context 20000
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | grep -q '^  A  app/Latin.php  (+1/-0)'
+}

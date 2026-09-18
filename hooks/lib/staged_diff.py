@@ -12,6 +12,14 @@ Reads `git diff --cached` on stdin and prints:
 Why: `head -c N` over a diff that git orders by path (uppercase first) hands the model CLAUDE.md
 and docs/ on any sizeable commit and never the code, which is how a 50-file feature was titled
 "fix: update CLAUDE.md for clarity and accuracy".
+
+Paths are decoded from git's C-style quoting. Git quotes any path holding a non-ASCII byte
+(`core.quotepath`, default on) and ALWAYS quotes one holding a `"`, `\\` or control character, so
+the Volt pages (`⚡store.blade.php`) arrive as `diff --git "a/...\342\232\241store.blade.php" "b/..."`.
+A header regex that only knew the bare form parsed a ⚡-only commit as zero files (the hook then
+reported "no staged diff found") and, in a mixed commit, dropped every ⚡ file from the list and
+charged its hunks to the previous file. Stdin is decoded with replacement, never strictly: one
+Latin-1 byte in a staged file must not become the same misleading skip.
 """
 from __future__ import annotations
 
@@ -20,7 +28,47 @@ import re
 import sys
 from typing import Dict, List
 
-DIFF_HEADER = re.compile(r"^diff --git a/(.*?) b/(.*)$")
+# Each side is either bare (`a/path`) or C-quoted (`"a/pa\\th"`); the quoted form may contain
+# escaped quotes, so it is matched as a run of non-quote-non-backslash chars or escape pairs.
+DIFF_HEADER = re.compile(
+    r'^diff --git (?:"a/((?:[^"\\]|\\.)*)"|a/(.*?)) (?:"b/((?:[^"\\]|\\.)*)"|b/(.*))$'
+)
+RENAME_FROM = "rename from "
+
+C_ESCAPES = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, "\\": 92, '"': 34}
+
+
+def unquote(token: str) -> str:
+    """Decode a git C-quoted path (`"...\\342\\232\\241..."`); a bare token is returned as-is."""
+    if len(token) < 2 or token[0] != '"' or token[-1] != '"':
+        return token
+    raw = bytearray()
+    body = token[1:-1]
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if ch != "\\" or i + 1 >= len(body):
+            raw.extend(ch.encode("utf-8", errors="replace"))
+            i += 1
+            continue
+        nxt = body[i + 1]
+        if nxt in "01234567":
+            octal = body[i + 1 : i + 4]
+            digits = ""
+            for d in octal:
+                if d in "01234567":
+                    digits += d
+                else:
+                    break
+            raw.append(int(digits, 8) & 0xFF)
+            i += 1 + len(digits)
+        elif nxt in C_ESCAPES:
+            raw.append(C_ESCAPES[nxt])
+            i += 2
+        else:
+            raw.extend(nxt.encode("utf-8", errors="replace"))
+            i += 2
+    return raw.decode("utf-8", errors="replace")
 
 # Never worth model attention: generated, vendored, or lockstep-with-something-else.
 SKIP_PATTERNS = [
@@ -72,14 +120,16 @@ class FileDiff:
         self.old_path = path
 
     def note_line(self, line: str) -> None:
+        if line[:4] in ("--- ", "+++ ") and line[4:5] == '"':
+            line = line[:4] + unquote(line[4:].strip())
         self.lines.append(line)
         if line.startswith("new file mode"):
             self.status = "A"
         elif line.startswith("deleted file mode"):
             self.status = "D"
-        elif line.startswith("rename from "):
+        elif line.startswith(RENAME_FROM):
             self.status = "R"
-            self.old_path = line[len("rename from "):].strip()
+            self.old_path = unquote(line[len(RENAME_FROM):].strip())
         elif line.startswith("Binary files"):
             self.binary = True
         elif line.startswith("+") and not line.startswith("+++"):
@@ -97,9 +147,13 @@ def parse(diff_text: str) -> List[FileDiff]:
     for line in diff_text.splitlines():
         header = DIFF_HEADER.match(line)
         if header:
-            current = FileDiff(header.group(2))
+            quoted_a, bare_a, quoted_b, bare_b = header.groups()
+            path_a = unquote(f'"{quoted_a}"') if quoted_a is not None else bare_a
+            path_b = unquote(f'"{quoted_b}"') if quoted_b is not None else bare_b
+            current = FileDiff(path_b)
             files.append(current)
-            current.lines.append(line)
+            # The header is re-emitted decoded so the model reads the same path the FILES list names.
+            current.lines.append(f"diff --git a/{path_a} b/{path_b}")
             continue
         if current is not None:
             current.note_line(line)
@@ -167,11 +221,13 @@ def main() -> int:
     parser.add_argument("--budget", type=int, default=60000, help="max characters of hunks to emit")
     args = parser.parse_args()
 
-    text = sys.stdin.read()
+    # Bytes in, replacement-decoded: a strict decode of one Latin-1 byte would traceback and read
+    # as "no staged diff" in the hook.
+    text = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     result = build(text, max(1000, args.budget))
     if not result:
         return 1
-    sys.stdout.write(result)
+    sys.stdout.buffer.write(result.encode("utf-8", errors="replace"))
     return 0
 
 
