@@ -7,7 +7,7 @@ For project setup and install instructions see the [project README](../README.md
 
 ## Hooks Included
 
-- `prepare-commit-msg` — Generates a commit message from the staged diff using GitHub Copilot (run `copilot-login` once to authorize; model overridable via `COMMIT_HOOK_MODEL`, default `gpt-4o-mini`). Shared auth lives in `lib/copilot-auth.sh`.
+- `prepare-commit-msg` — Generates a commit message from the staged diff using GitHub Copilot (run `copilot-login` once to authorize; model overridable via `COMMIT_HOOK_MODEL`, default `gpt-4.1`). The model gets a complete file list plus a prioritized diff built by `lib/staged_diff.py` (code first, prose last, lock files never; budget `COMMIT_HOOK_DIFF_BUDGET`, default 100000 chars). Shared auth lives in `lib/copilot-auth.sh`.
 - `post-commit` — Automatically pushes the current branch after each commit, setting upstream on first push.
 - `pre-push` — Auto-creates a draft GitHub PR for the current branch, with a Copilot-written Summary/Changes block that refreshes on each subsequent push. Reuses `lib/copilot-auth.sh`.
 
@@ -25,7 +25,9 @@ Instead use:
 git commit
 ```
 
-The hook reads your staged diff, asks GitHub Copilot (`gpt-4o-mini` by default) for a message following [Conventional Commits](https://www.conventionalcommits.org/), pre-fills it, and opens your editor to review before confirming. It no-ops if Copilot auth is missing or fails (the commit proceeds with an empty template) — run `copilot-login` once to authorize.
+The hook reads your staged diff, asks GitHub Copilot (`gpt-4.1` by default) for a message following [Conventional Commits](https://www.conventionalcommits.org/), pre-fills it, and opens your editor to review before confirming.
+
+What the model sees is built by `lib/staged_diff.py`, not the raw diff: a **complete** list of every changed file with status and line counts, then the hunks **prioritized** — source code first, then tests, then config and schemas, then prose (`docs/`, `CLAUDE.md`, `README`) — each file capped at a quarter of the budget and anything cut named explicitly. Lock files and generated output (`composer.lock`, `graphify-out/`, `*.min.js`, ...) are listed but never sent. It used to send `head -c 12000` of the raw diff, which git orders by path with uppercase first, so a 50-file feature showed the model `CLAUDE.md` alone and was titled "fix: update CLAUDE.md for clarity and accuracy". The prompt also pins the type to the dominant code change: `docs` only when nothing but prose changed. Paths are decoded from git's C-style quoting (non-ASCII such as the `⚡` Volt pages, spaces, quotes, backslashes), which the first version did not do: a commit touching only `⚡*.blade.php` parsed as zero files and the hook skipped with "no staged diff found", while a mixed commit silently dropped those files from the model's view. The hook now keeps that message for an empty index alone and reports "N staged file(s) but lib/staged_diff.py produced no context" when the builder itself fails. Preview the message for any range without committing: `~/.copilot/hooks/commit-msg-preview [<rev-range>]` (staged changes when no range is given). Tests: `bats tests/`. It no-ops if Copilot auth is missing or fails (the commit proceeds with an empty template) — run `copilot-login` once to authorize.
 
 > **Note:** this uses the unofficial, reverse-engineered Copilot chat API (the same flow VS Code Copilot Chat uses). It may break if GitHub changes the client; bump the constants at the top of `lib/copilot-auth.sh` if so.
 
@@ -83,9 +85,8 @@ The `pre-push` hook loads `pr_template.md` and fills it automatically:
   markers. This block is **regenerated on every push**; everything outside the
   markers (ticked checkboxes, reviewer notes) is preserved.
 
-PR prose uses a stronger model than the commit hook — `gpt-4.1` by default
-(override via `PR_HOOK_MODEL`), vs `gpt-4o-mini` for commit messages
-(`COMMIT_HOOK_MODEL`). If Copilot is unavailable, the block falls back to a
+PR prose and commit messages both use `gpt-4.1` by default (override via
+`PR_HOOK_MODEL` and `COMMIT_HOOK_MODEL` respectively). If Copilot is unavailable, the block falls back to a
 branch-name summary + file list so the PR is still created.
 
 To customize PR structure, edit `pr_template.md` directly — but keep the

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Prints the commit message the prepare-commit-msg hook would generate, without committing.
+#   commit-msg-preview            → for the staged changes
+#   commit-msg-preview <range>    → for a git range or commit, e.g. HEAD~1..HEAD or e501fe6
+# Env: COMMIT_HOOK_MODEL, COMMIT_HOOK_DIFF_BUDGET, HOOK_DEBUG=1.
+
+set -u
+
+HOOK_DEBUG="${HOOK_DEBUG:-0}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+# shellcheck source=lib/copilot-auth.sh
+source "$HERE/lib/copilot-auth.sh"
+# shellcheck source=lib/commit-message.sh
+source "$HERE/lib/commit-message.sh"
+
+RANGE="${1:-}"
+if [[ -n "$RANGE" ]]; then
+  if [[ "$RANGE" == *..* ]]; then
+    raw=$(git diff --no-ext-diff --no-color "$RANGE" 2>/dev/null)
+  else
+    raw=$(git diff --no-ext-diff --no-color "${RANGE}~1" "$RANGE" 2>/dev/null)
+  fi
+else
+  raw=$(git diff --cached --no-ext-diff --no-color 2>/dev/null)
+fi
+[[ -n "$raw" ]] || { echo "no diff for '${RANGE:-staged changes}'" >&2; exit 1; }
+
+context=$(printf '%s\n' "$raw" | python3 "$HERE/lib/staged_diff.py" --budget "${COMMIT_HOOK_DIFF_BUDGET:-100000}") \
+  || { echo "could not build context" >&2; exit 1; }
+[[ "$HOOK_DEBUG" == "1" ]] && printf 'ℹ️  context: %s chars\n' "${#context}" >&2
+
+branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+commit_message_for "$context" "Branch: ${branch:-detached} (no type prefix — infer type from the diff)" \
+  || { echo "no message from Copilot (run copilot-login? HOOK_DEBUG=1)" >&2; exit 1; }
+printf '\n'
