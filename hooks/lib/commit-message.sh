@@ -33,7 +33,19 @@ PROMPT
 commit_message_for() {
   local context="$1" branch_hint="$2" model="${3:-${COMMIT_HOOK_MODEL:-gpt-4.1}}"
   type copilot_chat >/dev/null 2>&1 || return 1
-  copilot_chat "$(commit_message_system_prompt)" "$branch_hint
+  local message
+  message=$(copilot_chat "$(commit_message_system_prompt)" "$branch_hint
 
-$context" "$model"
+$context" "$model") || return 1
+  commit_message_sanitize "$message"
+}
+
+# The prompt forbids echoing the builder's "Not shown for space:" / "[... N more lines ... not
+# shown]" notes and markdown fences, and the model still did both on a 77-file commit. A prompt
+# rule is a request; this is the guarantee. Trailing blank lines go with them.
+commit_message_sanitize() {
+  printf '%s\n' "$1" \
+    | grep -v -E '^\s*(Not shown( for space)?:|\[\.\.\. [0-9]+ more lines)' \
+    | grep -v -E '^\s*```' \
+    | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'
 }

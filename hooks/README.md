@@ -7,7 +7,7 @@ For project setup and install instructions see the [project README](../README.md
 
 ## Hooks Included
 
-- `prepare-commit-msg` — Generates a commit message from the staged diff using GitHub Copilot (run `copilot-login` once to authorize; model overridable via `COMMIT_HOOK_MODEL`, default `gpt-4.1`). The model gets a complete file list plus a prioritized diff built by `lib/staged_diff.py` (code first, prose last, lock files never; budget `COMMIT_HOOK_DIFF_BUDGET`, default 100000 chars). Shared auth lives in `lib/copilot-auth.sh`.
+- `prepare-commit-msg` — Generates a commit message from the staged diff using GitHub Copilot (run `copilot-login` once to authorize; model overridable via `COMMIT_HOOK_MODEL`, default `gpt-4.1`). The model gets a complete file list plus a prioritized diff built by `lib/staged_diff.py` (code first, prose last, lock files never; budget `COMMIT_HOOK_DIFF_BUDGET`, default 40000 chars — 100000 took gpt-4.1 past the request timeout on most runs; wait bounded by `COMMIT_HOOK_TIMEOUT`, default 90s). Shared auth lives in `lib/copilot-auth.sh`.
 - `post-commit` — Automatically pushes the current branch after each commit, setting upstream on first push.
 - `pre-push` — Auto-creates a draft GitHub PR for the current branch, with a Copilot-written Summary/Changes block that refreshes on each subsequent push. Reuses `lib/copilot-auth.sh`.
 

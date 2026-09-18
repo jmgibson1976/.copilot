@@ -93,7 +93,7 @@ copilot_login() {
 # Echo a valid short-lived Copilot session token (cached until ~1 min before expiry).
 _copilot_session_token() {
   local oauth_file; oauth_file=$(_copilot_oauth_file)
-  [[ -f "$oauth_file" ]] || { _copilot_debug "no oauth token — run copilot-login"; return 1; }
+  [[ -f "$oauth_file" ]] || { echo "⚠️  copilot: no OAuth token — run ~/.copilot/hooks/copilot-login" >&2; return 1; }
   local oauth; oauth=$(cat "$oauth_file" 2>/dev/null)
   [[ -n "$oauth" ]] || return 1
 
@@ -136,7 +136,8 @@ except Exception:
   exp="${parsed##*$'\t'}"
 
   if [[ -z "$tok" || "$tok" == "$parsed" ]]; then
-    _copilot_debug "token exchange failed: $resp"
+    echo "⚠️  copilot: session token exchange failed (OAuth token revoked or expired? run ~/.copilot/hooks/copilot-login)" >&2
+    _copilot_debug "token exchange response: $resp"
     return 1
   fi
   TOK="$tok" EXP="${exp:-0}" SFILE="$sfile" python3 -c '
@@ -166,8 +167,14 @@ print(json.dumps({
     "temperature": 0.2,
 }))') || return 1
 
-  local response http_code body
-  response=$(curl -sS --max-time 30 -w $'\n%{http_code}' \
+  # The wait is bounded by COMMIT_HOOK_TIMEOUT seconds. It was a hardcoded 30, which a 100K-char
+  # commit prompt exceeded on most runs (measured 33–44s on gpt-4.1; a 30K prompt answers in
+  # 10–16s) — curl returned HTTP 000 and the only message the hook printed blamed the login. A
+  # timeout is reported as a timeout, unconditionally, and names the two knobs that fix it.
+  # `COPILOT_LAST_ERROR` carries the reason to the caller.
+  local timeout="${COMMIT_HOOK_TIMEOUT:-90}"
+  local response http_code body curl_rc=0
+  response=$(curl -sS --max-time "$timeout" -w $'\n%{http_code}' \
     -H "authorization: Bearer ${session}" \
     -H "content-type: application/json" \
     -H "copilot-integration-id: vscode-chat" \
@@ -179,14 +186,27 @@ print(json.dumps({
     -H "x-request-id: $(_copilot_uuid)" \
     -H "x-vscode-user-agent-library-version: electron-fetch" \
     "${COPILOT_BASE_URL}/chat/completions" \
-    -d "$payload" 2>/dev/null || true)
+    -d "$payload" 2>/dev/null) || curl_rc=$?
 
   http_code="${response##*$'\n'}"
   body="${response%$'\n'*}"
 
-  if [[ -z "$response" ]]; then _copilot_debug "no response (network/timeout)"; return 1; fi
+  COPILOT_LAST_ERROR=""
+  if [[ "$curl_rc" == 28 ]]; then
+    COPILOT_LAST_ERROR="timed out after ${timeout}s on a $(( ${#system} + ${#user} ))-char prompt to ${model} (raise COMMIT_HOOK_TIMEOUT or lower COMMIT_HOOK_DIFF_BUDGET)"
+    echo "⚠️  copilot: ${COPILOT_LAST_ERROR}" >&2
+    return 1
+  fi
+  if [[ "$curl_rc" != 0 || -z "$response" ]]; then
+    COPILOT_LAST_ERROR="no response (curl exit ${curl_rc}: network or DNS)"
+    echo "⚠️  copilot: ${COPILOT_LAST_ERROR}" >&2
+    return 1
+  fi
   if [[ "$http_code" != 2* ]]; then
-    _copilot_debug "HTTP $http_code: $(printf '%s' "$body" | head -c 400)"
+    COPILOT_LAST_ERROR="HTTP ${http_code}"
+    [[ "$http_code" == 401 || "$http_code" == 403 ]] && COPILOT_LAST_ERROR+=" (run copilot-login)"
+    echo "⚠️  copilot: ${COPILOT_LAST_ERROR}" >&2
+    _copilot_debug "$(printf '%s' "$body" | head -c 400)"
     return 1
   fi
 

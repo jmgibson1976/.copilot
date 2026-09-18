@@ -26,11 +26,11 @@ else
 fi
 [[ -n "$raw" ]] || { echo "no diff for '${RANGE:-staged changes}'" >&2; exit 1; }
 
-context=$(printf '%s\n' "$raw" | python3 "$HERE/lib/staged_diff.py" --budget "${COMMIT_HOOK_DIFF_BUDGET:-100000}") \
+context=$(printf '%s\n' "$raw" | python3 "$HERE/lib/staged_diff.py" --budget "${COMMIT_HOOK_DIFF_BUDGET:-40000}") \
   || { echo "could not build context" >&2; exit 1; }
 [[ "$HOOK_DEBUG" == "1" ]] && printf 'ℹ️  context: %s chars\n' "${#context}" >&2
 
 branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
 commit_message_for "$context" "Branch: ${branch:-detached} (no type prefix — infer type from the diff)" \
-  || { echo "no message from Copilot (run copilot-login? HOOK_DEBUG=1)" >&2; exit 1; }
+  || { echo "no message from Copilot (reason printed above)" >&2; exit 1; }
 printf '\n'

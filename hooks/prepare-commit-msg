@@ -2,7 +2,8 @@
 # Generates a commit message from staged diff using GitHub Copilot.
 # One-time setup: run ./copilot-login  (stores an OAuth token the hook reuses).
 # Override the model with COMMIT_HOOK_MODEL (default gpt-4.1) and the diff budget in characters with
-# COMMIT_HOOK_DIFF_BUDGET (default 100000). Set HOOK_DEBUG=1 for verbose output.
+# COMMIT_HOOK_DIFF_BUDGET (default 40000; 100000 pushed gpt-4.1 past the timeout on most runs) and
+# the wait in seconds with COMMIT_HOOK_TIMEOUT (default 90). Set HOOK_DEBUG=1 for verbose output.
 # Always fails open (the commit proceeds with an empty template). "no staged diff found" means the
 # index is empty; "produced no context" means the index is NOT empty and the builder is broken.
 
@@ -62,7 +63,7 @@ if git diff --cached --quiet 2>/dev/null; then
   exit 0
 fi
 DIFF=$(git diff --cached --no-ext-diff --no-color 2>/dev/null \
-  | python3 "$DIFF_BUILDER" --budget "${COMMIT_HOOK_DIFF_BUDGET:-100000}" || true)
+  | python3 "$DIFF_BUILDER" --budget "${COMMIT_HOOK_DIFF_BUDGET:-40000}" || true)
 if [[ -z "$DIFF" ]]; then
   STAGED_COUNT=$(git diff --cached --name-only 2>/dev/null | wc -l | tr -d ' ')
   echo "⚠️  hook: ${STAGED_COUNT} staged file(s) but lib/staged_diff.py produced no context (a builder bug: run 'bats ~/.copilot/hooks/tests/'), skipping" >&2
@@ -90,8 +91,10 @@ echo "ℹ️  hook: asking GitHub Copilot for a commit message..." >&2
 # Preview what this would say for any diff with ./commit-msg-preview.
 MESSAGE=$(commit_message_for "$DIFF" "$BRANCH_HINT" || true)
 
+# copilot_chat has already printed the specific reason (timeout, HTTP status, missing login) —
+# this line used to guess "run ./copilot-login?" for every failure, including a plain timeout.
 if [[ -z "$MESSAGE" ]]; then
-  echo "⚠️  hook: no message from Copilot (run ./copilot-login? set HOOK_DEBUG=1), skipping" >&2
+  echo "⚠️  hook: no message from Copilot, skipping (commit proceeds with an empty template)" >&2
   exit 0
 fi
 
