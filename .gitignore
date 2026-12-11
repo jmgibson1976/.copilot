@@ -1,14 +1,21 @@
-# OS files
+# ~/.copilot is also the Copilot CLI's live config directory. The CLI writes files here that can
+# hold secrets (config.json, providers.json, mcp-config.json, logs/, session-state/, ...), and the
+# post-commit hook pushes immediately. So: ignore everything at the top level, then allow only what
+# is meant to be published. A NEW top-level file or folder stays untracked until it is added below.
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/hooks/
+!/instructions/
+!/agents/
+!/prompts/
+
+# Junk inside the allowed folders
 .DS_Store
 Thumbs.db
-
-# IDE and editor files
-ide/
 .vscode/
 .idea/
 *.sublime-project
 *.sublime-workspace
-session-state/
-vscode.session.metadata.cache.json
-session-store*
 graphify-out/
