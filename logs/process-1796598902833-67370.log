@@ -1,0 +1,7 @@
+2026-12-06T23:15:02.844Z [INFO] Native runtime logging initialized
+2026-12-06T23:15:02.880Z [WARNING] [rust:standalone_host::standalone::transport] Unable to locate runtime-bundled skills beside the native runtime
+2026-12-06T23:15:04.365Z [WARNING] [rust:rt_network::tls_certs] Ignoring distrusted eMudhra trust anchor
+2026-12-06T23:15:04.365Z [WARNING] [rust:rt_network::tls_certs] Ignoring distrusted eMudhra trust anchor
+2026-12-06T23:15:04.937Z [INFO] [rust:rt_managed_settings_ingest] [managedSettings] device MDM: no policy present on this device
+2026-12-06T23:15:04.937Z [INFO] [rust:rt_managed_settings_ingest] [managedSettings] server policy: none for this account (404: no configured policy) from https://github.com
+2026-12-06T23:15:04.938Z [INFO] [rust:rt_managed_settings_ingest] [managedSettings] effective policy resolved: source=none, bypassDisabled=false, serverFetchFailed=false, policyHelperConfigured=false, policyHelperAuthority=none, deviceLoadFailed=false, policyHelperFailed=false, policyHelperFailClosed=false, policyHelperContributedSandbox=false

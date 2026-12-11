@@ -1,9 +1,0 @@
-2026-09-13T15:30:12.145Z [INFO] Starting CLI in server mode (stdio)
-2026-09-13T15:30:12.150Z [INFO] Starting CLI in stdio mode (Rust JSON-RPC engine)
-2026-09-13T15:30:12.150Z [INFO] Shell completions: no writable completion directory found for bash, skipping
-2026-09-13T15:30:12.152Z [INFO] CLI server ready (stdio mode, Rust JSON-RPC engine)
-2026-09-13T15:30:12.152Z [INFO] Server started, waiting for requests
-2026-09-13T15:42:17.119Z [INFO] Preparing runtime for graceful shutdown
-2026-09-13T15:42:17.119Z [INFO] Starting graceful shutdown of CLI server
-2026-09-13T15:42:17.119Z [INFO] Destroying 0 active sessions
-2026-09-13T15:42:17.120Z [INFO] CLI server prepared for shutdown; transport remains open for RPC response
